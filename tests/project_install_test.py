@@ -368,6 +368,7 @@ class ToolingTests(unittest.TestCase):
         self.assertIn('setup-pide-ai.sh', report)
         self.assertNotIn('I/Q token', report)
         self.assertNotIn('ic2 component', report)
+        self.assertIn('does not set pide_ai_unicode_symbols_disk = false, so the PIDE AI launcher refuses', report)
         self.commit_all()
         self.it('update', 'stable', '--isabelle-version', 'Isabelle2025-2')
         self.assertEqual(set(json.loads(self.read('.mcp.json'))['mcpServers']), {'iq'})
@@ -380,6 +381,19 @@ class ToolingTests(unittest.TestCase):
         self.it('remove')
         self.assertFalse((self.project / '.mcp.json').exists())
         self.assertEqual(self.read('formal/Demo/Demo.thy'), original_theory)
+
+    def test_pide_ai_max_memory_is_a_descriptor_key(self):
+        self.it('init', '--session', 'Demo', '--kind', 'theory', '--isabelle-version', 'Isabelle2026')
+        descriptor = self.project / 'isabelle-tooling.conf'
+        descriptor.write_text(descriptor.read_text() + 'pide_ai_max_memory=8GB\n')
+        self.check()
+        report = self.doctor(env=dict(self.env, MOCK_ISABELLE_VERSION='Isabelle2026'))
+        self.assertIn(f'[FAIL] pide_ai_max_memory in {descriptor}: expected a size such as 8G or 8192M, or none, '
+                      'found: 8GB', report)
+        report = self.doctor(env=dict(self.env, MOCK_ISABELLE_VERSION='Isabelle2026',
+                                      ISABELLE_TOOLING_PIDE_AI_MAX_MEMORY='none'))
+        self.assertIn('[NOTE] The PIDE AI server starts without a memory cap '
+                      '(ISABELLE_TOOLING_PIDE_AI_MAX_MEMORY is none)', report)
 
     def test_mcp_and_codex_configuration_are_merged_and_restored(self):
         mcp = {'mcpServers': {'other': {'command': 'other-server'}}, 'extra': [1, 2]}

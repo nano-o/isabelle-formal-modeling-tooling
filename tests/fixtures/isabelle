@@ -10,7 +10,12 @@ fi
 
 case "${1:-}" in
   version) printf '%s\n' "${MOCK_ISABELLE_VERSION:-Isabelle2025-2}" ;;
-  getenv) printf '%s\n' "$state_dir/isabelle-home-user" ;;
+  getenv)
+    case "${3:-}" in
+      ISABELLE_TOOL_JAVA_OPTIONS) printf '%s\n' '-Djava.awt.headless=true -Xms512m -Xmx4g -Xss16m' ;;
+      *) printf '%s\n' "$state_dir/isabelle-home-user" ;;
+    esac
+    ;;
   components)
     printf 'Available components:\n  /opt/Isabelle2025-2\n'
     [[ -f "$state_dir/components" ]] && sed 's/^/  /' "$state_dir/components"

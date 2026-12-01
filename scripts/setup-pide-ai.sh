@@ -109,3 +109,25 @@ echo "Registering $PIDE_AI_DIR in $home_user"
 pide_ai_ready
 echo "PIDE AI $PIDE_AI_REVISION is ready. To unregister it, run:"
 print_command "$ISABELLE_CMD" components -x "$PIDE_AI_DIR"
+
+# Sessions that the start_session tool starts read the option from the user's
+# preferences only; see pide-ai-common.sh. Other lines stay as they are.
+preferences="$(pide_ai_preferences "$home_user")"
+if [[ "$(pide_ai_disk_preference "$preferences")" != false ]]; then
+  mkdir -p -- "$(dirname "$preferences")"
+  staged="$(mktemp "$preferences.XXXXXXXX")"
+  if [[ -f "$preferences" ]]; then
+    chmod --reference="$preferences" -- "$staged"
+    grep -vE "^[[:space:]]*${PIDE_AI_DISK_OPTION}[[:space:]]*=" "$preferences" >"$staged" || true
+  else
+    chmod "$(printf '%o' $((0666 & ~0$(umask))))" -- "$staged"
+  fi
+  printf '%s = false\n' "$PIDE_AI_DISK_OPTION" >>"$staged"
+  mv -f -- "$staged" "$preferences"
+  # A jEdit running now started without the line and drops it when it exits.
+  mapfile -t jedit_pids < <(pide_ai_jedit_pids "$home_user")
+  if ((${#jedit_pids[@]} > 0)); then
+    echo "WARNING: Isabelle/jEdit (pid ${jedit_pids[*]}) uses these preferences and rewrites them from its own copy when it exits, which drops this setting. Close it, run setup again, then start jEdit." >&2
+  fi
+fi
+echo "PIDE AI sessions save Isabelle symbols as ASCII escapes: $preferences sets $PIDE_AI_DISK_OPTION = false. To undo, delete that line."

@@ -102,6 +102,30 @@ run_and_capture 0 rerun "$SCRIPT"
 [[ "$(cat "$components_file")" == "/opt/other-component"$'\n'"$pin" ]] ||
   fail "rerun: components file: $(cat "$components_file")"
 
+# The preference that carries ASCII symbols to sessions started with
+# start_session: setup writes it, keeps the other preferences, replaces another
+# value, and warns while a jEdit of this user home runs, since that jEdit
+# rewrites the file when it exits.
+preferences="$home_user/etc/preferences"
+[[ "$(cat "$preferences")" == "pide_ai_unicode_symbols_disk = false" ]] ||
+  fail "replace: preferences: $(cat "$preferences")"
+assert_output_contains replace "$preferences sets pide_ai_unicode_symbols_disk = false"
+printf '(* generated *)\n\njedit_font_scale = 1.2\npide_ai_unicode_symbols_disk = true\n' >"$preferences"
+chmod 640 "$preferences"
+(export ISABELLE_HOME_USER="$home_user"; exec -a 'java isabelle.jedit.JEdit_Main' sleep 3) &
+jedit=$!
+run_and_capture 0 preference "$SCRIPT"
+[[ "$(cat "$preferences")" == $'(* generated *)\n\njedit_font_scale = 1.2\npide_ai_unicode_symbols_disk = false' ]] ||
+  fail "preference: preferences: $(cat "$preferences")"
+assert_output_contains preference "WARNING: Isabelle/jEdit (pid $jedit) uses these preferences"
+[[ "$(stat -c %a "$preferences")" == 640 ]] || fail "preference: mode $(stat -c %a "$preferences")"
+# With the line in place, a jEdit warns of nothing: it keeps the line if it
+# started after it, and setup cannot tell otherwise.
+run_and_capture 0 preference-rerun "$SCRIPT"
+[[ "$(grep -c pide_ai_unicode_symbols_disk "$preferences")" == 1 ]] || fail "preference-rerun: $(cat "$preferences")"
+! grep -q WARNING "$TEST_TMP_DIR/preference-rerun.out" || fail "preference-rerun: warned with the line in place"
+wait "$jedit"
+
 # Another clone's pin is refused, naming the registered root, not the
 # subcomponent Isabelle reports.
 other="$(pin_dir "$TEST_TMP_DIR/other-clone" "$(printf 'b%.0s' {1..40})")"

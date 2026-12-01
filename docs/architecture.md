@@ -10,7 +10,29 @@ Projects can opt in to Isabelle2026 in their descriptor. The managed agent
 configuration then launches PIDE AI over stdio for that checkout. The launcher
 loads the project's session requirements, leaving its theories editable.
 Setup keeps the pinned PIDE AI source and JARs under `.pide-ai/` in the
-tooling clone and registers the component in the Isabelle2026 user home.
+tooling clone, registers the component in the Isabelle2026 user home, and sets
+the user preference that makes every PIDE AI session save Isabelle symbols as
+ASCII escapes.
+
+The launcher reads the Isabelle2026 settings environment once (`isabelle
+getenv -d`), adds a Poly/ML heap limit to its ML options, and replaces itself
+with `env -i SETTINGS systemd-run --user --scope … -- isabelle pide_mcp …`.
+Because the environment carries `ISABELLE_SETTINGS_PRESENT`, Isabelle and the
+JVM keep those settings rather than reading the settings files again, and
+every prover the server starts gets the limit. In scope mode `systemd-run`
+runs the server itself, so the server keeps the launcher's pid and stdio:
+
+```text
+pide-ai-<checkout>-<pid>.scope           (MemoryMax = cap, MemorySwapMax = 0)
+  bash …/lib/Tools/java                  (the launcher's pid; Isabelle's wrapper)
+    └── java … isabelle.Isabelle_Tool pide_mcp   (the MCP server)
+          ├── poly --maxheap … (one per session)  + ML statistics monitor
+          └── …
+```
+
+A signal to the launcher's pid reaches Isabelle's wrapper, as without the
+scope; the JVM then ends when the host closes its stdin, and stays in the
+scope until then.
 
 The earlier containerized design (in this repository's history and in the
 project that extracted it) is gone from the core workflow; isolation is

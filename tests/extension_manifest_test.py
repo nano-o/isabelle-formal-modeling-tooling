@@ -73,6 +73,17 @@ assert codex_iq["env_vars"] == ["ISABELLE_TOOLING_ROOT", "IQ_TOKEN_FILE", "XDG_C
 assert codex_iq["env"] == claude_iq["env"]
 assert set(codex_iq) == {"command", "args", "env_vars", "env"}, set(codex_iq)
 
+# Codex CLI, Isabelle2026: the PIDE AI launcher's variables, including the
+# user D-Bus that its memory cap's systemd scope needs, must be forwarded.
+codex_pide = tomllib.loads((REPO_ROOT / "extension/project/codex-pide-ai.toml").read_text(encoding="utf-8"))
+codex_pide = codex_pide["mcp_servers"]["isabelle-pide-mcp"]
+assert codex_pide["args"] == ["-c", 'exec "$ISABELLE_TOOLING_ROOT/extension/bin/pide-ai.sh"'], codex_pide["args"]
+assert codex_pide["env_vars"] == ["ISABELLE_TOOLING_ROOT", "ISABELLE_TOOLING_ISABELLE2026", "ISABELLE_TOOLING_ISABELLE",
+                                  "USER_HOME", "ISABELLE_TOOLING_PIDE_AI_MAX_MEMORY", "XDG_RUNTIME_DIR",
+                                  "DBUS_SESSION_BUS_ADDRESS"], codex_pide["env_vars"]
+assert load("extension/project/mcp-pide-ai.json") == {
+    "command": "${ISABELLE_TOOLING_ROOT}/extension/bin/pide-ai.sh", "args": []}
+
 # The plugin route ended with extension v0.7.1.
 for gone in (".claude-plugin", ".agents/plugins", "extension/.claude-plugin", "extension/.codex-plugin",
              "extension/.mcp.json", "extension/codex", "extension/hooks", "scripts/release.sh"):

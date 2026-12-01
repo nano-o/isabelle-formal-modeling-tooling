@@ -46,8 +46,10 @@ docs/                  architecture; standing notes on isolation and security
   release for ic2 and I/Q. See the Isabelle2026 workflow below for PIDE AI.
 - Git, Python 3.10 or newer, Make, OpenSSL; ShellCheck when changing the
   scripts; TeX Live only for a project's PDF document build.
-- systemd with a user session, for the prover memory bound (optional; without
-  it servers start unbounded and `doctor` says so).
+- systemd with a user session, for the ic2 prover's memory bound (optional;
+  without it ic2 servers start unbounded and `doctor` says so) and for the
+  PIDE AI server's memory cap (Isabelle2026; the launcher refuses to start
+  without it unless the cap is switched off).
 
 ## Setting up the tooling clone
 
@@ -104,6 +106,20 @@ after moving the tooling clone, or when using a different Isabelle user home.
 Setup replaces the registration of an earlier pin, but refuses a PIDE AI
 component registered by anything else.
 
+Setup also sets `pide_ai_unicode_symbols_disk = false` in the Isabelle2026
+user preferences, `$ISABELLE_HOME_USER/etc/preferences`, keeping the other
+lines; delete that line to undo it. The option makes PIDE AI save Isabelle
+symbols as ASCII escapes, which the batch build reads. The launcher passes it
+with `-o` as well, but PIDE AI gives `-o` options only to the session that
+the server starts itself: a session that an agent starts with the
+`start_session` tool begins from the option defaults and the user
+preferences, and without the preference it saves Unicode glyphs. The launcher
+and doctor therefore check the preference. A running Isabelle2026 jEdit
+rewrites the preferences from its own copy when it exits, which drops a line
+added meanwhile: run setup while no such jEdit runs (setup warns otherwise),
+and start jEdit afterwards. The option is PIDE AI's own, so jEdit is not
+otherwise affected, and it applies to every PIDE AI server of that user home.
+
 In a project checkout, use a tooling revision that contains the PIDE AI
 workflow. Replace `REV` with that revision and run:
 
@@ -128,6 +144,33 @@ Isabelle symbols to disk. Codex and Claude Code must inherit the exported
 variables. PIDE AI has a separate document session from jEdit. Coordinate
 file ownership when using both. Use the Isabelle2026 executable with
 `build -D <formal-root>` for final verification.
+
+The launcher, `extension/bin/pide-ai.sh`, caps the server's memory. It runs
+the server in a transient systemd user scope, `pide-ai-<checkout>-<pid>.scope`,
+with `MemoryMax` set to the cap and `MemorySwapMax=0`; the scope holds the
+server's JVM and the Poly/ML prover of every session it starts. The cap is
+`ISABELLE_TOOLING_PIDE_AI_MAX_MEMORY` if set, else the descriptor's
+`pide_ai_max_memory`, else 8G; a size such as `12G` or `12288M`, or `none` to
+start without a cap. Poly/ML sizes its heap from the machine's memory rather
+than the cgroup's, so the launcher also limits every prover's heap to the cap
+minus the JVM's `-Xmx` (4G) and 1G (`--maxheap`, through the `ML_OPTIONS`
+settings). A runaway proof then fails in its own session with "Run out of
+store", or that session's prover exits, while the server and its other
+sessions continue. Only several large sessions together reach the cap; the
+kernel then kills one process and systemd stops the whole server
+(`OOMPolicy=stop`), since a prover outlives its JVM while it is still busy.
+`journalctl --user -u 'pide-ai-*'` shows `oom-kill` then. A scope keeps the
+host's stdio, the server's pid and its exit status. When the scope cannot be
+created, for want of `systemd-run` or a user D-Bus (`XDG_RUNTIME_DIR` or
+`DBUS_SESSION_BUS_ADDRESS`, which the Codex block forwards), the launcher
+refuses to start and says why. On macOS, which has no cgroups, it starts with
+the per-prover heap limit only and warns; that path is untested.
+
+Measured on a theory project, a server with its own session and a second
+session that had loaded a 1650-line theory peaked at 5.1 GiB under the
+default 8G cap: 3.9 GiB for the JVM, whose garbage collector keeps most of its
+`-Xmx` committed, and 0.3 and 0.9 GiB for the two provers. A project that runs
+several large sessions at once should raise `pide_ai_max_memory`.
 
 ## Quick start: a new project
 
@@ -301,6 +344,7 @@ session_dir=MyProject     # relative to formal_rel
 ic2_base_session=HOL      # the logic ic2 starts from: never the project session
 ic2_max_heap=12G          # prover memory bound; optional
 isabelle_version=Isabelle2025-2
+pide_ai_max_memory=12G    # Isabelle2026: PIDE AI server memory cap; optional, 8G by default
 model_kind=theory         # optional: a theory project; absent means code
 ```
 
@@ -462,8 +506,12 @@ clone, with its JAR built; systemd user scopes; the I/Q plugin stamp and
 token; and the I/R environment against the lock file. For an Isabelle2026
 project, doctor checks the PIDE AI component and its JARs instead of the
 AutoCorrode submodule, the ic2 component, systemd user scopes, the I/Q plugin
-and token, and the I/R environment. Doctor prints
-remediation commands without running them or writing files.
+and token, and the I/R environment, and then the preference that makes
+sessions started with `start_session` save ASCII escapes, the server's memory
+cap as the launcher would apply it, and the project's theory sources for raw
+Isabelle symbol glyphs, which the batch build rejects (`isabelle symbols FILE`
+rewrites them as escapes). Doctor prints remediation commands without running
+them or writing files.
 
 ## Validation
 

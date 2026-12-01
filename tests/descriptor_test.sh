@@ -56,8 +56,9 @@ expect_reject() {
 # --- parser ---------------------------------------------------------------
 
 valid="$TEST_TMP_DIR/valid"
-write_descriptor "$valid" 'ic2_max_heap=12G' 'export_name=Test.Iface:code/x.ML'
+write_descriptor "$valid" 'ic2_max_heap=12G' 'export_name=Test.Iface:code/x.ML' 'pide_ai_max_memory=12G'
 parse_descriptor "$valid/$DESCRIPTOR_FILE_NAME"
+[[ "${PROJECT_CONF[pide_ai_max_memory]}" == "12G" ]] || fail "valid: pide_ai_max_memory"
 [[ "${PROJECT_CONF[build_session]}" == "Test" ]] || fail "valid: build_session"
 [[ "${PROJECT_CONF[export_name]}" == "Test.Iface:code/x.ML" ]] ||
   fail "valid: value after first '=' must be kept whole"

@@ -1,7 +1,10 @@
 [mcp_servers.isabelle-pide-mcp]
 command = "bash"
 args = ["-c", "exec \"$ISABELLE_TOOLING_ROOT/extension/bin/pide-ai.sh\""]
-env_vars = ["ISABELLE_TOOLING_ROOT", "ISABELLE_TOOLING_ISABELLE2026", "ISABELLE_TOOLING_ISABELLE", "USER_HOME"]
+# The launcher caps the server's memory in a systemd user scope, which needs
+# the user D-Bus: XDG_RUNTIME_DIR or DBUS_SESSION_BUS_ADDRESS.
+env_vars = ["ISABELLE_TOOLING_ROOT", "ISABELLE_TOOLING_ISABELLE2026", "ISABELLE_TOOLING_ISABELLE", "USER_HOME",
+            "ISABELLE_TOOLING_PIDE_AI_MAX_MEMORY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"]
 # The server answers before the session is built (PIDE AI's
 # pide_ai_await_option_sessions is off), so startup is quick. A tool call
 # waits as long as the agent's timeout_ms asks, which on a first session build

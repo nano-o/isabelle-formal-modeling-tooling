@@ -250,6 +250,12 @@ PYEOF
 if [[ "$use_pide_ai" == true && "$isabelle_version" == Isabelle2026 ]]; then
   if pide_report="$(pide_ai_ready 2>&1)"; then
     ok "PIDE AI $PIDE_AI_REVISION is registered and built."
+    # Without it the launcher still starts the server, with a warning.
+    if pide_report="$(pide_ai_extensions_ready 2>&1)"; then
+      ok "PIDE AI Tool_Extensions (sledgehammer, build_document) are registered and built."
+    else
+      problem "${pide_report#ERROR: }"
+    fi
   else
     problem "${pide_report#ERROR: }"
   fi

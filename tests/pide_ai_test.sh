@@ -21,7 +21,7 @@ LAUNCHER="$tooling/extension/bin/pide-ai.sh"
 
 # The pin, with its JARs already built.
 stage="$tooling/.pide-ai/stage"
-for component in AI MCP Symbols; do
+for component in AI MCP Symbols Tool_Extensions; do
   mkdir -p "$stage/$component/lib"
 done
 mkdir "$stage/etc"
@@ -29,6 +29,7 @@ printf 'Symbols\nAI\nMCP\n' >"$stage/etc/components"
 : >"$stage/AI/lib/isabelle_pide_ai.jar"
 : >"$stage/MCP/lib/isabelle_pide_mcp.jar"
 : >"$stage/Symbols/lib/symbols.jar"
+: >"$stage/Tool_Extensions/lib/pide_ai_tool_extensions.jar"
 git -C "$stage" init -q
 git -C "$stage" add -A
 git -C "$stage" commit -qm pin
@@ -69,6 +70,7 @@ case "$1" in
       PIDE_AI_HOME) echo "$pin/AI" ;;
       PIDE_MCP_HOME) echo "$pin/MCP" ;;
       SYMBOLS_HOME) echo "$pin/Symbols" ;;
+      PIDE_AI_TOOL_EXTENSIONS_HOME) echo "${MOCK_EXTENSIONS_HOME-$pin/Tool_Extensions}" ;;
       ISABELLE_HOME_USER) echo "$home_user" ;;
       *) exit 64 ;;
     esac ;;
@@ -159,6 +161,14 @@ scope_call="$(grep -- ' -- ' "$MOCK_SYSTEMD_LOG")"
   fail "default: systemd-run call: $scope_call"
 grep -qx -- '--user --scope --collect -q -p MemoryMax=1G -p MemorySwapMax=0 -p OOMPolicy=stop true' "$MOCK_SYSTEMD_LOG" ||
   fail "default: no availability probe: $(cat "$MOCK_SYSTEMD_LOG")"
+! grep -q Tool_Extensions "$TEST_TMP_DIR/default.out" || fail "default: warned about Tool_Extensions"
+
+# Without Tool_Extensions, as in a user home that setup has not seen since
+# they were added, the server starts with the core tools and a warning.
+launch no-extensions 0 MOCK_EXTENSIONS_HOME=
+assert_output_contains no-extensions "WARNING: Isabelle2026 is not using the pinned PIDE AI Tool_Extensions"
+assert_output_contains no-extensions "The server starts without the sledgehammer and build_document tools."
+[[ "$(record args)" == "$server_args" ]] || fail "no-extensions: server arguments: $(record args)"
 
 launch exit-status 7 MOCK_SERVER_RC=7
 

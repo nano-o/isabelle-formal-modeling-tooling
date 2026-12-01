@@ -100,11 +100,14 @@ export ISABELLE_TOOLING_ISABELLE2026=/path/to/Isabelle2026
 
 Setup fetches the pinned PIDE AI commit into `.pide-ai/` inside the tooling
 clone, registers it in the Isabelle2026 user home, and compiles the component.
-The setup command prints the corresponding `components -x` command for
-unregistering it. Run setup again after a tooling update changes the pin,
-after moving the tooling clone, or when using a different Isabelle user home.
-Setup replaces the registration of an earlier pin, but refuses a PIDE AI
-component registered by anything else.
+It also registers and compiles the pin's `Tool_Extensions`, an optional
+upstream component that the pin's own component list leaves out, which adds
+the `sledgehammer` and `build_document` tools. The setup command prints the
+corresponding `components -x` commands for unregistering both. Run setup
+again after a tooling update changes the pin or what setup installs, after
+moving the tooling clone, or when using a different Isabelle user home. Setup
+replaces the registrations of an earlier pin, but refuses a PIDE AI component
+registered by anything else, including a hand-registered `Tool_Extensions`.
 
 Setup also sets `pide_ai_unicode_symbols_disk = false` in the Isabelle2026
 user preferences, `$ISABELLE_HOME_USER/etc/preferences`, keeping the other
@@ -143,7 +146,14 @@ session requirements, keeps project theories editable, and writes escaped
 Isabelle symbols to disk. Codex and Claude Code must inherit the exported
 variables. PIDE AI has a separate document session from jEdit. Coordinate
 file ownership when using both. Use the Isabelle2026 executable with
-`build -D <formal-root>` for final verification.
+`build -D <formal-root>` for final verification. Without the registered
+`Tool_Extensions`, the launcher warns on standard error and starts the server
+with the core tools only, and doctor fails until setup is rerun.
+
+The launcher never passes `pide_mcp -p PORT`, so the server serves no TCP
+port: PIDE AI's TCP port has no authentication, and any local user could
+drive the server and edit the project through it. This leaves out PIDE AI's
+command-based protocol and its `pide_ai_cli` client.
 
 The launcher, `extension/bin/pide-ai.sh`, caps the server's memory. It runs
 the server in a transient systemd user scope, `pide-ai-<checkout>-<pid>.scope`,
@@ -504,8 +514,8 @@ or its marketplace, a user-level `iq` MCP server or a user-level
 `ic2-prover` profile fails; exactly one ic2 component, registered from this
 clone, with its JAR built; systemd user scopes; the I/Q plugin stamp and
 token; and the I/R environment against the lock file. For an Isabelle2026
-project, doctor checks the PIDE AI component and its JARs instead of the
-AutoCorrode submodule, the ic2 component, systemd user scopes, the I/Q plugin
+project, doctor checks the PIDE AI component, its `Tool_Extensions` and their
+JARs instead of the AutoCorrode submodule, the ic2 component, systemd user scopes, the I/Q plugin
 and token, and the I/R environment, and then the preference that makes
 sessions started with `start_session` save ASCII escapes, the server's memory
 cap as the launcher would apply it, and the project's theory sources for raw

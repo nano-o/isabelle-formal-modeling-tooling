@@ -15,6 +15,11 @@ resolve_project "$requested_root"
   die "PIDE AI requires isabelle_version=Isabelle2026 in $PROJECT_DESCRIPTOR."
 require_isabelle2026
 pide_ai_ready
+# The server serves the core tools without Tool_Extensions, so their absence,
+# as before setup is rerun after a tooling update, only warns; doctor fails.
+if ! extensions_error="$( (pide_ai_extensions_ready) 2>&1)"; then
+  echo "WARNING: ${extensions_error#ERROR: } The server starts without the sledgehammer and build_document tools." >&2
+fi
 pide_ai_max_memory
 home_user="$("$ISABELLE_CMD" getenv -b ISABELLE_HOME_USER)" ||
   die "Cannot read ISABELLE_HOME_USER from Isabelle2026."

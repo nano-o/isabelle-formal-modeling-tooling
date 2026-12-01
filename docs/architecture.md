@@ -10,9 +10,11 @@ Projects can opt in to Isabelle2026 in their descriptor. The managed agent
 configuration then launches PIDE AI over stdio for that checkout. The launcher
 loads the project's session requirements, leaving its theories editable.
 Setup keeps the pinned PIDE AI source and JARs under `.pide-ai/` in the
-tooling clone, registers the component in the Isabelle2026 user home, and sets
-the user preference that makes every PIDE AI session save Isabelle symbols as
-ASCII escapes.
+tooling clone, registers the component and its `Tool_Extensions` (the
+`sledgehammer` and `build_document` tools) in the Isabelle2026 user home, and
+sets the user preference that makes every PIDE AI session save Isabelle
+symbols as ASCII escapes. The server speaks MCP over stdio only; the launcher
+opens no TCP port, which PIDE AI serves without authentication.
 
 The launcher reads the Isabelle2026 settings environment once (`isabelle
 getenv -d`), adds a Poly/ML heap limit to its ML options, and replaces itself

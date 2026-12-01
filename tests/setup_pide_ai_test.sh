@@ -19,8 +19,9 @@ cp "$TEST_DIR/../scripts/common.sh" "$TEST_DIR/../scripts/pide-ai-common.sh" \
 SCRIPT="$tooling/scripts/setup-pide-ai.sh"
 
 # The pin: the component layout of PIDE AI, with its JARs already built.
+# Tool_Extensions is not in the pin's etc/components.
 stage="$tooling/.pide-ai/stage"
-for component in AI MCP Symbols; do
+for component in AI MCP Symbols Tool_Extensions; do
   mkdir -p "$stage/$component/lib"
 done
 mkdir "$stage/etc"
@@ -29,6 +30,7 @@ printf 'mock-2026\n' >"$stage/ISABELLE_VERSION"
 : >"$stage/AI/lib/isabelle_pide_ai.jar"
 : >"$stage/MCP/lib/isabelle_pide_mcp.jar"
 : >"$stage/Symbols/lib/symbols.jar"
+: >"$stage/Tool_Extensions/lib/pide_ai_tool_extensions.jar"
 git -C "$stage" init -q
 git -C "$stage" add -A
 git -C "$stage" commit -qm pin
@@ -56,12 +58,19 @@ case "$1 ${2:-}" in
       PIDE_AI_HOME) sub=AI ;;
       PIDE_MCP_HOME) sub=MCP ;;
       SYMBOLS_HOME) sub=Symbols ;;
+      PIDE_AI_TOOL_EXTENSIONS_HOME) sub="" ;;
       *) exit 64 ;;
     esac
+    # A pin's etc/components brings its AI, MCP and Symbols; Tool_Extensions
+    # is a component of its own.
     value=""
     if [[ -f "$components_file" ]]; then
       while read -r entry; do
-        [[ ! -d "$entry/$sub" ]] || value="$entry/$sub"
+        if [[ -z "$sub" ]]; then
+          [[ "$entry" != */Tool_Extensions || ! -d "$entry" ]] || value="$entry"
+        elif [[ "$entry" != */Tool_Extensions && -d "$entry/$sub" ]]; then
+          value="$entry/$sub"
+        fi
       done <"$components_file"
     fi
     printf '%s\n' "$value" ;;
@@ -82,25 +91,38 @@ export ISABELLE_TOOLING_ISABELLE2026="$TEST_TMP_DIR/isabelle2026"
 
 pin_dir() {
   local dir="$1/.pide-ai/$2"
-  mkdir -p "$dir/AI" "$dir/MCP" "$dir/Symbols"
+  mkdir -p "$dir/AI" "$dir/MCP" "$dir/Symbols" "$dir/Tool_Extensions"
   printf '%s\n' "$dir"
 }
 
 # An earlier pin of this clone, and a pin of a clone that moved away, are
-# replaced; other components stay registered.
+# replaced together with their Tool_Extensions; other components stay
+# registered. The pin's Tool_Extensions is registered beside it.
 earlier="$(pin_dir "$tooling" "$(printf '1%.0s' {1..40})")"
 moved="$TEST_TMP_DIR/moved-clone/.pide-ai/$(printf 'a%.0s' {1..40})"
-printf '/opt/other-component\n%s\n  %s\n' "$earlier" "$moved" >"$components_file"
+printf '/opt/other-component\n%s\n%s/Tool_Extensions\n  %s\n%s/Tool_Extensions\n' \
+  "$earlier" "$earlier" "$moved" "$moved" >"$components_file"
 run_and_capture 0 replace "$SCRIPT"
-assert_output_contains replace "Unregistering the earlier PIDE AI pin $earlier"
-assert_output_contains replace "Unregistering the earlier PIDE AI pin $moved"
-assert_output_contains replace "PIDE AI $revision is ready"
-[[ "$(cat "$components_file")" == "/opt/other-component"$'\n'"$pin" ]] ||
+for replaced in "$earlier" "$earlier/Tool_Extensions" "$moved" "$moved/Tool_Extensions"; do
+  grep -qxF "Unregistering the earlier PIDE AI pin $replaced" "$TEST_TMP_DIR/replace.out" ||
+    fail "replace: $replaced was not unregistered: $(cat "$TEST_TMP_DIR/replace.out")"
+done
+assert_output_contains replace "PIDE AI $revision is ready, with the sledgehammer and build_document tools"
+assert_output_contains replace "components -x $pin/Tool_Extensions "
+expected_components="/opt/other-component"$'\n'"$pin"$'\n'"$pin/Tool_Extensions"
+[[ "$(cat "$components_file")" == "$expected_components" ]] ||
   fail "replace: components file: $(cat "$components_file")"
 
 run_and_capture 0 rerun "$SCRIPT"
-[[ "$(cat "$components_file")" == "/opt/other-component"$'\n'"$pin" ]] ||
+[[ "$(cat "$components_file")" == "$expected_components" ]] ||
   fail "rerun: components file: $(cat "$components_file")"
+
+# A user home that registers only the core, as setup did before
+# Tool_Extensions, gains the extensions.
+printf '%s\n' "$pin" >"$components_file"
+run_and_capture 0 core-only "$SCRIPT"
+[[ "$(cat "$components_file")" == "$pin"$'\n'"$pin/Tool_Extensions" ]] ||
+  fail "core-only: components file: $(cat "$components_file")"
 
 # The preference that carries ASCII symbols to sessions started with
 # start_session: setup writes it, keeps the other preferences, replaces another
@@ -134,5 +156,14 @@ run_and_capture 2 other-clone "$SCRIPT"
 assert_output_contains other-clone "Another PIDE AI component is registered at $other. Unregister it"
 assert_output_contains other-clone "components -x $other "
 [[ "$(cat "$components_file")" == "$other" ]] || fail "other-clone: components file changed"
+
+# So is another clone's Tool_Extensions, or upstream's registered by hand.
+for extensions in "$other/Tool_Extensions" "$TEST_TMP_DIR/isabelle-pide-ai/Tool_Extensions"; do
+  mkdir -p "$extensions"
+  printf '%s\n' "$extensions" >"$components_file"
+  run_and_capture 2 other-extensions "$SCRIPT"
+  assert_output_contains other-extensions "Another PIDE AI component is registered at $extensions. Unregister it"
+  [[ "$(cat "$components_file")" == "$extensions" ]] || fail "other-extensions: components file changed"
+done
 
 echo "setup-pide-ai.sh tests passed"

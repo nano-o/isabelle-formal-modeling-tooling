@@ -14,9 +14,9 @@ case "${1:-}" in
     cat <<'EOF'
 Usage: setup-pide-ai.sh
 
-Fetch the pinned PIDE AI source into the tooling clone, register it in the
-Isabelle2026 user home, and build its Scala JARs. Set
-ISABELLE_TOOLING_ISABELLE2026 if Isabelle2026 is not on PATH.
+Fetch the pinned PIDE AI source into the tooling clone, register it and its
+Tool_Extensions component in the Isabelle2026 user home, and build their Scala
+JARs. Set ISABELLE_TOOLING_ISABELLE2026 if Isabelle2026 is not on PATH.
 EOF
     exit 0 ;;
   "") ;;
@@ -64,12 +64,12 @@ registered_components() {
   done <"$components_file"
 }
 
-# replaced_pin DIR: succeed if DIR is a pin that setup replaces instead of
-# refusing: an earlier pin of this clone, or a pin of any tooling clone whose
-# directory is gone, as after moving the clone.
+# replaced_pin DIR: succeed if DIR is a pin, or its Tool_Extensions, that
+# setup replaces instead of refusing: an earlier pin of this clone, or a pin of
+# any tooling clone whose directory is gone, as after moving the clone.
 replaced_pin() {
-  local pin_pattern='/\.pide-ai/[0-9a-f]{40}$'
-  [[ "$1" != "$PIDE_AI_DIR" && "$1" =~ $pin_pattern ]] || return 1
+  local pin_pattern='/\.pide-ai/[0-9a-f]{40}(/Tool_Extensions)?$'
+  [[ "$1" != "$PIDE_AI_DIR" && "$1" != "$PIDE_AI_EXTENSIONS_DIR" && "$1" =~ $pin_pattern ]] || return 1
   [[ "$1" == "$TOOLING_ROOT/.pide-ai/"* || ! -e "$1" ]]
 }
 
@@ -94,7 +94,7 @@ while IFS= read -r entry; do
   "$ISABELLE_CMD" components -x "$entry"
 done < <(registered_components)
 
-for variable in PIDE_AI_HOME PIDE_MCP_HOME SYMBOLS_HOME; do
+for variable in PIDE_AI_HOME PIDE_MCP_HOME SYMBOLS_HOME PIDE_AI_TOOL_EXTENSIONS_HOME; do
   path="$("$ISABELLE_CMD" getenv -b "$variable")" || die "Cannot read $variable from Isabelle2026."
   [[ -z "$path" || "$path" == "$PIDE_AI_DIR/"* ]] && continue
   root="$(registration_holding "$path")" ||
@@ -103,11 +103,17 @@ for variable in PIDE_AI_HOME PIDE_MCP_HOME SYMBOLS_HOME; do
 $(print_command "$ISABELLE_CMD" components -x "$root")"
 done
 
-echo "Registering $PIDE_AI_DIR in $home_user"
+# The pin's own etc/components lists its AI, MCP and Symbols components, but
+# not Tool_Extensions, which needs a registration of its own. scala_build then
+# compiles it against the core's JAR.
+echo "Registering $PIDE_AI_DIR and $PIDE_AI_EXTENSIONS_DIR in $home_user"
 "$ISABELLE_CMD" components -u "$PIDE_AI_DIR"
+"$ISABELLE_CMD" components -u "$PIDE_AI_EXTENSIONS_DIR"
 "$ISABELLE_CMD" scala_build
 pide_ai_ready
-echo "PIDE AI $PIDE_AI_REVISION is ready. To unregister it, run:"
+pide_ai_extensions_ready
+echo "PIDE AI $PIDE_AI_REVISION is ready, with the sledgehammer and build_document tools. To unregister it, run:"
+print_command "$ISABELLE_CMD" components -x "$PIDE_AI_EXTENSIONS_DIR"
 print_command "$ISABELLE_CMD" components -x "$PIDE_AI_DIR"
 
 # Sessions that the start_session tool starts read the option from the user's

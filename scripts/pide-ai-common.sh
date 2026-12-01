@@ -3,6 +3,10 @@
 
 PIDE_AI_REVISION=6618654fc847f2996972e8dd8c546a57d704fb84
 PIDE_AI_DIR="$TOOLING_ROOT/.pide-ai/$PIDE_AI_REVISION"
+# Upstream's optional component with the sledgehammer and build_document
+# tools. The pin's etc/components does not list it, so setup registers it on
+# its own, after the core.
+PIDE_AI_EXTENSIONS_DIR="$PIDE_AI_DIR/Tool_Extensions"
 
 pide_ai_checkout_ok() {
   [[ -f "$PIDE_AI_DIR/etc/components" ]] &&
@@ -24,6 +28,18 @@ pide_ai_ready() {
   [[ -f "$ai_home/lib/isabelle_pide_ai.jar" && -f "$mcp_home/lib/isabelle_pide_mcp.jar" &&
      -f "$symbols_home/lib/symbols.jar" ]] ||
     die "PIDE AI JARs are missing. Run $TOOLING_ROOT/scripts/setup-pide-ai.sh."
+}
+
+# The same for Tool_Extensions, after pide_ai_ready. A registered component
+# whose JAR is missing would be compiled when the server starts.
+pide_ai_extensions_ready() {
+  local extensions_home
+  extensions_home="$("$ISABELLE_CMD" getenv -b PIDE_AI_TOOL_EXTENSIONS_HOME)" ||
+    die "Cannot read PIDE_AI_TOOL_EXTENSIONS_HOME from Isabelle2026."
+  [[ "$extensions_home" == "$PIDE_AI_EXTENSIONS_DIR" ]] ||
+    die "Isabelle2026 is not using the pinned PIDE AI Tool_Extensions, which serve the sledgehammer and build_document tools. Run $TOOLING_ROOT/scripts/setup-pide-ai.sh."
+  [[ -f "$extensions_home/lib/pide_ai_tool_extensions.jar" ]] ||
+    die "The PIDE AI Tool_Extensions JAR is missing. Run $TOOLING_ROOT/scripts/setup-pide-ai.sh."
 }
 
 # ---------------------------------------------------------------------------

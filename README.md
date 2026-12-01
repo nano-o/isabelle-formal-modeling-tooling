@@ -312,7 +312,9 @@ the code-level model standard and its conventions interview,
 `isabelle-differential` for testing an exported model against its
 implementation, `isabelle-assurance` for stating what the work
 establishes; a theory project receives only the first two, as the
-manifest's `kinds` lists say); the worker profiles `agents/ic2-prover.md` (Claude Code) and
+manifest's `kinds` lists say; an Isabelle2026 project receives
+`isabelle-pide-ai`, for setup, the PIDE AI server and closing goals, in
+place of the first two, from `manifest-pide-ai.json`); the worker profiles `agents/ic2-prover.md` (Claude Code) and
 `agents/ic2_prover.toml` (Codex CLI), both rendered from
 `agents/ic2-prover.instructions.md` by `scripts/render-agents.sh` (`make
 validate` fails when either is stale); `bin/iq-bridge.sh`, the `iq` server's

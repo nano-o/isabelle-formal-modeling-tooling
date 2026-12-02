@@ -133,7 +133,7 @@ cd <worktree>
 ## Proof discipline
 
 - English explanations and proof sketches are optional, not required per
-  declaration. Use clear names and structured proofs. Add prose when it
+  declaration. Use clear names. Add prose when it
   records intent, modeling decisions, assumptions, or correspondence with
   an external source that the formal text alone does not convey. Preserve
   the source references and explanations of nonliteral correspondence
@@ -152,9 +152,10 @@ cd <worktree>
   terms. Unfold with `simp only: c_def Let_def`, split cases, and hammer the
   leaves; a goal still containing the characterized constant or an `if`/`let`
   tree will time out.
-- Prefer `blast`, `metis`, `presburger`, or `simp` suggestions over `smt`; if
-  only `smt` comes back, use its fact list as a hint and write a short Isar
-  proof.
+- Choose among the proofs found for speed and robustness, not readability:
+  readers follow the specifications and the main theorem statements, not
+  the proofs.  A one-line `metis` or `smt` proof is fine.  Take the fastest
+  suggestion and skip any reported as slow or timing out.
 - A suggestion is relative to the chained facts; keep them in scope (`using`)
   when copying it into the theory. If the found proof uses a library lemma
   that already states the whole step, use it directly.
@@ -284,11 +285,12 @@ For a specification or a theory project; a code-level model follows
   (or destruction) rules for a predicate, an equation per constructor or
   case for a function.  Later proofs use those rules and leave the
   definition folded, so they do not depend on its body.
-- Prefer Isar to `apply` scripts, with the method named: `proof -`,
-  `proof (induction xs)`, `proof (rule ccontr)`.  A bare `proof` applies
-  whatever default rule fits the goal's shape, which the reader then has to
-  work out.  Use `apply` only as a short prelude to a `by`, and split a long
-  proof into named lemmas.
+- Write proofs in whatever form is fast and robust: an `apply` script, a
+  one-line `metis` or `smt` call and an Isar proof are all acceptable.
+  Avoid forms that break easily, such as a long `apply` script whose steps
+  depend on the number and order of the subgoals that `auto` or `simp`
+  leave.  Split a long or slow proof into named lemmas, which check
+  separately and break one at a time.
 
 ## Isar pitfalls
 

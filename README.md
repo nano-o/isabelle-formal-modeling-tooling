@@ -248,12 +248,14 @@ already there. The contracts behind all of this are in
 
 A project is one of two kinds, recorded in its descriptor:
 
-- `code`, the default, models an implementation. It gets all five skills, a
-  session whose entry theory imports `HOL-Library.Word`, and a conventions
-  block in `formal/AGENTS.md` for the code-level model.
+- `code`, the default, models an implementation. It gets every skill of its
+  release, a session whose entry theory imports `HOL-Library.Word`, and a
+  conventions block in `formal/AGENTS.md` for the code-level model.
 - `theory`, from `init --kind theory`, is for Isabelle theories with no
-  implementation to model. It gets `isabelle-setup` and `isabelle-proving`
-  only, the same worker profiles and `iq` server, a blank session that
+  implementation to model. It gets only the setup, proving and workflow
+  skills (`isabelle-setup`, `isabelle-proving` and `isabelle-ic2-iq`; under
+  Isabelle2026, `isabelle-pide-ai` and `isabelle-proving`), the same worker
+  profiles and MCP server as a code project, a blank session that
   imports `Main` (its `ROOT` still makes `HOL-Library` importable), and a
   `formal/AGENTS.md` without conventions. The project supplies its own
   method. The descriptor says `model_kind=theory`.
@@ -309,15 +311,17 @@ only what its inventory records.
 ## The extension directory
 
 `extension/` holds what projects receive: the `skills/` tree
-(`isabelle-setup` for binding a project, `isabelle-proving` for the two
-theory-editing workflows and the proof discipline, `isabelle-modeling` for
-the code-level model standard and its conventions interview,
-`isabelle-differential` for testing an exported model against its
-implementation, `isabelle-assurance` for stating what the work
-establishes; a theory project receives only the first two, as the
+(`isabelle-setup` for binding a project, `isabelle-proving` for developing
+proofs and specifications in either release, `isabelle-ic2-iq` for the two
+Isabelle2025-2 theory-editing workflows and delegation to the proof worker,
+`isabelle-modeling` for the code-level model standard and its conventions
+interview, `isabelle-differential` for testing an exported model against
+its implementation, `isabelle-assurance` for stating what the work
+establishes; a theory project receives only the first three, as the
 manifest's `kinds` lists say; an Isabelle2026 project receives
-`isabelle-pide-ai`, for setup, the PIDE AI server and closing goals, in
-place of the first two, from `manifest-pide-ai.json`); the worker profiles `agents/ic2-prover.md` (Claude Code) and
+`isabelle-pide-ai`, for setup and the PIDE AI workflow, in place of
+`isabelle-setup` and `isabelle-ic2-iq`, from `manifest-pide-ai.json`); the
+worker profiles `agents/ic2-prover.md` (Claude Code) and
 `agents/ic2_prover.toml` (Codex CLI), both rendered from
 `agents/ic2-prover.instructions.md` by `scripts/render-agents.sh` (`make
 validate` fails when either is stale); `bin/iq-bridge.sh`, the `iq` server's

@@ -120,14 +120,14 @@ code at `.`):
 ```
 
 The kind is what the project models. `code`, the default, is a model of an
-implementation: the project gets all five skills and a session that imports
+implementation: the project gets all six skills and a session that imports
 `HOL-Library.Word`. `theory` is for Isabelle theories with no
 implementation to model, such as a protocol specification or mathematics:
-the project gets only this skill and `isabelle-proving`, and a session that
-imports only `Main`. When the checkout has no code under study, ask the
-user whether it is a theory project. The descriptor records a theory
-project as `model_kind=theory`; changing the kind later is a migration,
-described in the tooling's README.
+the project gets only this skill, `isabelle-proving` and `isabelle-ic2-iq`,
+and a session that imports only `Main`. When the checkout has no code under
+study, ask the user whether it is a theory project. The descriptor records
+a theory project as `model_kind=theory`; changing the kind later is a
+migration, described in the tooling's README.
 
 It creates the descriptor and `<formal>/{ROOTS,AGENTS.md,README.md,
 CLAUDE.md -> AGENTS.md}` and `<formal>/<Name>/{ROOT,<Name>.thy}`, installs
@@ -172,9 +172,9 @@ Doctor reads only; it prints remediation commands and runs none. Fix what it
 reports, in order, then rerun it. A green doctor and a building empty
 session is the finished setup. Then hand over: in a code project to
 `isabelle-modeling` (the conventions interview comes first),
-`isabelle-proving`, `isabelle-differential`, and `isabelle-assurance` for
-the statement of what was established; in a theory project to
-`isabelle-proving`.
+`isabelle-proving` with `isabelle-ic2-iq`, `isabelle-differential`, and
+`isabelle-assurance` for the statement of what was established; in a theory
+project to `isabelle-proving` with `isabelle-ic2-iq`.
 
 ## What this skill never does
 

@@ -269,7 +269,10 @@ files, JSON entries and block templates it installs.
 synchronizer reads the manifest from the target revision. The manifests
 list the kinds `["code", "theory"]`, and
 `isabelle-modeling`, `isabelle-differential` and `isabelle-assurance`
-carry `"kinds": ["code"]` (see "Project kinds" above).
+carry `"kinds": ["code"]` (see "Project kinds" above). Both manifests list
+`isabelle-proving`, the release-independent proof guidance, from the same
+source; each adds its release's workflow skill, `isabelle-ic2-iq` or
+`isabelle-pide-ai`.
 
 **Project kinds.** The descriptor's optional `model_kind` is `code` or
 `theory`, and both descriptor parsers refuse any other value. Absent, the
@@ -286,10 +289,12 @@ theory project with `unknown key: model_kind`, before any change.
 
 - `isabelle-tooling.conf`, whose `tooling_revision` is the pin.
 - `.isabelle-tooling/inventory.json`.
-- `.agents/skills/isabelle-{setup,modeling,proving,differential,assurance}/`
-  in a code project and `.agents/skills/isabelle-{setup,proving}/` in a
-  theory project, each copied whole from `extension/skills/` at the pin,
-  with their Claude aliases.
+- `.agents/skills/isabelle-{setup,modeling,proving,ic2-iq,differential,assurance}/`
+  in a code project and `.agents/skills/isabelle-{setup,proving,ic2-iq}/` in
+  a theory project, each copied whole from `extension/skills/` at the pin,
+  with their Claude aliases. An Isabelle2026 project has
+  `isabelle-{pide-ai,proving}/` and, in a code project, the three code-only
+  skills.
 - `.claude/agents/ic2-prover.md`, from `extension/agents/ic2-prover.md`.
 - `.codex/agents/ic2_prover.toml`, from `extension/agents/ic2_prover.toml`.
 - In `.mcp.json`, the member `/mcpServers/iq`:

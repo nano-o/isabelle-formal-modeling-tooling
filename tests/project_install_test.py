@@ -45,9 +45,10 @@ import unittest
 
 SOURCE = Path(__file__).resolve().parents[1]
 MODULE_DIR = SOURCE / 'scripts'
-SKILLS = ('isabelle-setup', 'isabelle-modeling', 'isabelle-proving', 'isabelle-differential',
+SKILLS = ('isabelle-setup', 'isabelle-modeling', 'isabelle-proving', 'isabelle-ic2-iq', 'isabelle-differential',
           'isabelle-assurance')
-THEORY_SKILLS = ('isabelle-proving', 'isabelle-setup')
+THEORY_SKILLS = ('isabelle-ic2-iq', 'isabelle-proving', 'isabelle-setup')
+PIDE_AI_THEORY_SKILLS = ('isabelle-pide-ai', 'isabelle-proving')
 CODE_ONLY = ('isabelle-assurance', 'isabelle-differential', 'isabelle-modeling')
 DRIVER = '''
 import sys
@@ -152,6 +153,18 @@ class ToolingTests(unittest.TestCase):
             {'hooks': [{'type': 'command', 'command': '"$CLAUDE_PROJECT_DIR/bin/session-hook.sh"'}]}))
         cls.git_in(cls.runtime, 'add', '-A')
         cls.git_in(cls.runtime, 'commit', '-qm', 'extras')
+        # before-split, off stable: isabelle-proving held the ic2 and I/Q workflows and only Isabelle2025-2
+        # projects had it, as before isabelle-ic2-iq.
+        cls.git_in(cls.runtime, 'checkout', '-q', '-b', 'before-split', 'stable')
+        for path, dropped in ((manifest_path, 'isabelle-ic2-iq'),
+                              (cls.runtime / 'extension/project/manifest-pide-ai.json', 'isabelle-proving')):
+            manifest = json.loads(path.read_text())
+            manifest['skills'] = [skill for skill in manifest['skills'] if skill['name'] != dropped]
+            path.write_text(json.dumps(manifest, indent=2) + '\n')
+        cls.git_in(cls.runtime, 'rm', '-rq', 'extension/skills/isabelle-ic2-iq')
+        proving = cls.runtime / 'extension/skills/isabelle-proving/SKILL.md'
+        proving.write_text(proving.read_text() + '\nThe ic2 and I/Q workflows were here.\n')
+        cls.git_in(cls.runtime, 'commit', '-qam', 'before split')
         cls.git_in(cls.runtime, 'checkout', '-q', 'main')
         cls.cli = cls.runtime / 'bin/isabelle-tooling'
 
@@ -294,6 +307,8 @@ class ToolingTests(unittest.TestCase):
         self.assertEqual([line.split(' [')[0] for line in listed[1:]], [*SKILLS, 'isabelle-pide-ai'])
         self.assertIn('isabelle-setup [code, theory; Isabelle2025-2 only]: ', listed[1])
         self.assertIn('isabelle-modeling [code]: ', listed[2])
+        self.assertIn('isabelle-proving [code, theory]: ', listed[3])
+        self.assertIn('isabelle-ic2-iq [code, theory; Isabelle2025-2 only]: ', listed[4])
         self.assertIn('isabelle-pide-ai [code, theory; Isabelle2026 only]: ', listed[-1])
         self.assertEqual(self.it('skills', 'show', 'isabelle-pide-ai', cwd=self.work).stdout,
                          self.blob(self.rev1, 'extension/skills/isabelle-pide-ai/SKILL.md'))
@@ -357,7 +372,7 @@ class ToolingTests(unittest.TestCase):
         self.assertIn('isabelle_version=Isabelle2026\n', self.read('isabelle-tooling.conf'))
         self.assertEqual(set(json.loads(self.read('.mcp.json'))['mcpServers']), {'isabelle-pide-mcp'})
         self.assertEqual(set(tomllib.loads(self.read('.codex/config.toml'))['mcp_servers']), {'isabelle-pide-mcp'})
-        self.assertEqual(self.skill_dirs(), (('isabelle-pide-ai',), ('isabelle-pide-ai',)))
+        self.assertEqual(self.skill_dirs(), (PIDE_AI_THEORY_SKILLS, PIDE_AI_THEORY_SKILLS))
         self.assertFalse((self.project / '.codex/agents/ic2_prover.toml').exists())
         self.assertIn('isabelle-pide-ai', self.it('skills', 'list').out)
         self.assertIn('isabelle-pide-mcp', self.read('AGENTS.md'))
@@ -381,6 +396,34 @@ class ToolingTests(unittest.TestCase):
         self.it('remove')
         self.assertFalse((self.project / '.mcp.json').exists())
         self.assertEqual(self.read('formal/Demo/Demo.thy'), original_theory)
+
+    def test_update_across_the_split_of_the_proving_skill(self):
+        # Isabelle2025-2 projects keep isabelle-proving and gain isabelle-ic2-iq; Isabelle2026 projects gain
+        # isabelle-proving beside isabelle-pide-ai, in both kinds.
+        for release, kind, before, after in (
+                ('Isabelle2025-2', 'theory', ('isabelle-proving', 'isabelle-setup'), THEORY_SKILLS),
+                ('Isabelle2025-2', 'code', tuple(sorted(set(SKILLS) - {'isabelle-ic2-iq'})), tuple(sorted(SKILLS))),
+                ('Isabelle2026', 'theory', ('isabelle-pide-ai',), PIDE_AI_THEORY_SKILLS),
+                ('Isabelle2026', 'code', tuple(sorted({'isabelle-pide-ai', *CODE_ONLY})),
+                 tuple(sorted({*PIDE_AI_THEORY_SKILLS, *CODE_ONLY})))):
+            with self.subTest(release=release, kind=kind):
+                self.fresh_project(f'{release}-{kind}')
+                self.it('init', '--session', 'Demo', '--kind', kind, '--isabelle-version', release,
+                        '--revision', 'before-split')
+                self.assertEqual(self.skill_dirs(), (before, before))
+                old_proving = (self.project / '.agents/skills/isabelle-proving/SKILL.md')
+                old_proving = old_proving.read_bytes() if old_proving.exists() else None
+                self.commit_all()
+                self.it('update', 'stable')
+                self.assertEqual(self.skill_dirs(), (after, after))
+                for name in after:
+                    self.assertEqual((self.project / f'.agents/skills/{name}/SKILL.md').read_bytes(),
+                                     self.blob(self.rev1, f'extension/skills/{name}/SKILL.md'))
+                    self.assertTrue((self.project / f'.claude/skills/{name}/SKILL.md').is_file())
+                self.assertNotEqual(old_proving, self.read('.agents/skills/isabelle-proving/SKILL.md').encode())
+                inventory = json.loads(self.read('.isabelle-tooling/inventory.json'))
+                self.assertEqual(inventory['directories'], [f'.agents/skills/{name}' for name in after])
+                self.check()
 
     def test_pide_ai_max_memory_is_a_descriptor_key(self):
         self.it('init', '--session', 'Demo', '--kind', 'theory', '--isabelle-version', 'Isabelle2026')

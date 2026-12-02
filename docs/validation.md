@@ -153,3 +153,129 @@ Observations
   sandbox and passed when retried with approval.
 : The six Claude Code sessions cost $2.31. The two Codex smoke proofs'
   coordinators read 0.93M input tokens, 94% of them cached, and wrote 3.1k.
+
+## 2026-12-01: PIDE AI's memory cap, Tool_Extensions and workflow skills
+
+Candidates
+: isabelle-formal-modeling-tooling `8c07b97`, this commit's parent. Since
+  `6d72982` it caps the PIDE AI server's memory and saves ASCII symbols from
+  every session (`c3fafbc`, which isabelle-ivy pinned without a record),
+  registers PIDE AI's Tool_Extensions, which serve the `sledgehammer` and
+  `build_document` tools (`399fa4f`, review fixes in `6dd1c07`), teaches
+  `isabelle-pide-ai` to close goals with them (`c8ae564`, `4b40681`,
+  `ef61606`), and splits `isabelle-proving` into release-independent
+  guidance and the workflow skills `isabelle-ic2-iq` and `isabelle-pide-ai`,
+  with `isabelle-setup` covering both releases (`3ff4d4d`, `f8a2b3f`,
+  `f8575ad`).
+: AutoCorrode `9c06706` and PIDE AI `6618654`, unchanged.
+
+Hosts
+: Claude Code 2.1.334 with claude-opus-5-5, in auto permission mode.
+: Codex CLI 0.172.0 with gpt-6.2-astra at medium reasoning effort, with
+  automatic review in the workspace-write sandbox.
+: Isabelle2025-2 (`89701cf1768e`) and Isabelle2026 (`096842708b28`),
+  Git 2.43.0, Python 3.12.3, on Linux.
+
+Setup
+: The runtime was a clone of the tooling at the candidate, with `stable`
+  there, so that the user's runtime checkout could stay at `c3fafbc` for
+  isabelle-ivy. The fixtures used their own Isabelle user home
+  (`USER_HOME`), holding the ic2 registration, the I/Q plugin and the
+  PIDE AI registration for both releases.
+: The hosts ran with the user's own configuration, which holds no Isabelle
+  skill, worker profile, `iq` or PIDE server. The user's Codex
+  configuration trusted the two Codex host fixtures for the run, and those
+  entries were removed afterwards. Claude Code approved each host fixture's
+  project MCP servers through `enabledMcpjsonServers` in its
+  `.claude/settings.local.json`.
+: Fixtures: fresh `git init` repositories, a shallow clone of stellar-core,
+  clones of the three offer-exchange projects and simplex-blog at their
+  commits pinned to `6d72982`, and of isabelle-ivy at its commit pinned to
+  `c3fafbc`.
+
+Passed
+: `make validate` (47 Python tests, the shell tests and the rendered
+  profiles) and `make check-isabelle` on Isabelle2025-2 and on
+  Isabelle2026: export-check fixtures, the model runner and both template
+  kinds. Run at the candidate and again at this record commit.
+: `setup-pide-ai.sh` in the fixtures' user home: it registered the pin with
+  its Tool_Extensions and built their JARs.
+: 110 mechanical checks, at the candidate and again at this record commit:
+  - On Isabelle2025-2: `init` of a code project in a fresh repository and
+    in stellar-core, with its six skills, and of a theory project, with
+    `isabelle-setup`, `isabelle-proving` and `isabelle-ic2-iq`; the worker
+    profiles, the `iq` server and the root block; `sync --check`, `sync`
+    keeping the pin, read-only doctors and session builds.
+  - On Isabelle2026: `init` of a theory and a code project, with
+    `isabelle-setup`, `isabelle-pide-ai` and `isabelle-proving`, the PIDE
+    server and its Codex timeouts, and no ic2 worker; read-only doctors that
+    check the Tool_Extensions, and session builds. Doctor fails without the
+    PIDE AI registration and, given Isabelle2025-2 as Isabelle2026, names
+    `ISABELLE_TOOLING_ISABELLE2026`.
+  - A user home holding only the PIDE AI core, as the previous setup left
+    it: doctor fails on the missing Tool_Extensions and notes a
+    `pide_ai_tools_exclude` preference; rerunning setup adds the
+    Tool_Extensions, and doctor then passes.
+  - Switching a project to Isabelle2026, where `ic2.sh` refuses `start`
+    with status 2, and back, which restores every file.
+  - `update` of the three offer-exchange projects and simplex-blog from
+    `6d72982`, and of isabelle-ivy from `c3fafbc`, after which each has its
+    release's skills and passes a read-only doctor.
+  - The command interface: `skills show` matching the pinned Git object
+    from a subdirectory and ignoring uncommitted skill edits, `skills list`
+    naming the pin and, outside a project, reading `stable`,
+    `--project-root`, unknown skills, a skill of the other release in each
+    direction, a malformed descriptor and a missing pinned commit.
+: The PIDE AI server through the launcher on Isabelle2026: it listed 16
+  tools; `sledgehammer` proposed `by simp`; `build_document` wrote the PDF
+  of a session that defines a document. The server ran in a systemd scope
+  with `MemoryMax`, `MemorySwapMax=0` and `OOMPolicy=stop`. A theory written
+  through a second session, started with `start_session`, kept `\<forall>`
+  escaped on disk. Under a 6G cap, which leaves each prover a 1024M Poly/ML
+  heap, a runaway ML computation ran its session out of store and ended it;
+  the server went on answering, and the other session checked a new theory.
+  The cgroup killed nothing.
+: Claude Code discovery from the root and from `formal/`. An Isabelle2025-2
+  project showed one copy each of its three skills, one `ic2-prover` and
+  the `iq` server. An Isabelle2026 project showed its three skills, no
+  worker, and `isabelle-pide-mcp` connected with its 16 tools.
+: Codex discovery from the root and from `formal/`: the same skills for
+  each release and, for Isabelle2025-2, the `ic2_prover` role from the
+  trusted project's `.codex/config.toml`.
+: The worker smoke proof on Isabelle2025-2, on both hosts: the coordinator
+  created the ic2 worktree, the worker proved both lemmas through ic2 with
+  no I/Q tool, built the session, committed and stopped its server, and the
+  coordinator reviewed the diff. On Codex the worker ran in the
+  `ic2_prover` role from the project's configuration.
+: The PIDE AI smoke proof on Isabelle2026, on both hosts, in the main
+  session: doctor, then the server's `read`, `sledgehammer`,
+  `edit_get_state` and `get_state` closed both lemmas, one with the proof
+  `sledgehammer` proposed, with Isabelle symbols kept escaped on disk; the
+  session build passed and the change was committed. On Codex the server
+  came from the trusted project's configuration.
+: Each of the four smoke commits' sessions rebuilt with `isabelle build -c`.
+
+Not rerun
+: An I/Q connection, the jEdit fixture, link mode on a host and the
+  behavioural scenarios. No jEdit ran, so Claude Code listed the `iq`
+  server as failed. The bridge, the link code, `launch_jedit.sh` and the
+  jEdit worktree guard are unchanged.
+: The phase 4 modeling fixture: the modeling skill changed only in naming
+  the workflow skills.
+
+Observations
+: `build_document` first refused the scaffolded session, which sets
+  `document = false`, though the skill did not say a document was needed;
+  `ef61606` says so.
+: Asked to list their MCP servers without calling a tool, the Codex
+  discovery sessions reported none, while `codex mcp list` showed
+  `isabelle-pide-mcp` enabled from the trusted project and the Codex smoke
+  proof called six of its tools.
+: Claude Code did not apply `enableAllProjectMcpServers` given through
+  `--settings` to the fixtures; `enabledMcpjsonServers` in the project's
+  `.claude/settings.local.json` did.
+: When the Codex Isabelle2026 smoke session ended, its server's scope stayed
+  active, holding only Isabelle's Naproche server (10 MB), until stopped by
+  hand. The Claude Code sessions' scopes ended with their servers.
+: The six Claude Code sessions cost $2.16. The two Codex smoke proofs'
+  coordinators read 0.86M input tokens, 92% of them cached, and wrote 2.0k.

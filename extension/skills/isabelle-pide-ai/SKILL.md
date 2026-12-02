@@ -1,23 +1,35 @@
 ---
 name: isabelle-pide-ai
-description: Set up Isabelle2026 and use the project's PIDE AI MCP server to edit, check, and query Isabelle theories — sessions, editing and live state, the sledgehammer and build_document tools, diagnostic commands through edit_get_state, symbols on disk, memory, and checking before reporting. Use with isabelle-proving for theory or ML work in a project with isabelle_version=Isabelle2026.
+description: Isabelle2026's setup steps and the project's PIDE AI MCP server — setup-pide-ai.sh, editing and live state, the sledgehammer and build_document tools, diagnostic commands through edit_get_state, symbols on disk, the memory cap, and checking before reporting. Use with isabelle-proving for theory or ML work in a project with isabelle_version=Isabelle2026, and with isabelle-setup when setting it up.
 ---
 
-# Editing and checking theories with PIDE AI
+# Isabelle2026 and PIDE AI
 
-This skill says how to edit, check and query theories through the project's
-PIDE AI server. How to develop the proofs themselves (closing goals,
+This skill says how to set up Isabelle2026, and how to edit, check and query
+theories through the project's PIDE AI server. How to develop the proofs themselves (closing goals,
 searching, stating properties, pitfalls) is in `isabelle-proving`; there,
-"at the goal" means through the tools and commands below.
+"at the goal" means through the tools and commands below. Binding a project,
+pin changes and doctor are in `isabelle-setup`.
 
-Run `"$ISABELLE_TOOLING_ROOT/bin/isabelle-tooling" doctor` from the project.
-If the PIDE AI component needs setup, use the tooling clone's
-`scripts/setup-pide-ai.sh`. It fetches the tooling's pinned upstream commit,
-registers it and its Tool_Extensions (the `sledgehammer` and
-`build_document` tools) in the Isabelle2026 user home, builds their JARs, and
-sets the preference that makes every PIDE AI session save ASCII escapes. On a
-host with both Isabelle releases, point `ISABELLE_TOOLING_ISABELLE2026` at
-the 2026 installation or executable before starting the agent host.
+## Setup
+
+This release's steps, between `isabelle-setup`'s runtime clone (§1) and its
+doctor (§4):
+
+- The user installs the official Isabelle2026 distribution; the tooling
+  never downloads it. On a host with both releases, the user sets
+  `ISABELLE_TOOLING_ISABELLE2026` to the 2026 installation or executable
+  before starting the agent host. The bare `isabelle` on `PATH` may be
+  another release, so name the 2026 executable in every command.
+- Show the user `"$ISABELLE_TOOLING_ROOT/scripts/setup-pide-ai.sh"` and run
+  it only when they say so. It fetches the tooling's pinned upstream commit
+  into the clone, registers it and its Tool_Extensions (the `sledgehammer`
+  and `build_document` tools) in the Isabelle2026 user home, builds their
+  JARs, sets the preference that makes every PIDE AI session save ASCII
+  escapes, and prints how to undo each. Run it while no Isabelle2026 jEdit
+  runs, since jEdit rewrites the preferences when it exits.
+
+## The server
 
 The project's `isabelle-pide-mcp` server starts a session with the project
 session's requirements and keeps the project theories editable. Use
@@ -98,7 +110,7 @@ While working, check theories with the server's live state (`get_state`,
 status is ok has no errors, but it may still contain `sorry`, which
 `get_state` counts as `bad` and `get_session_state` lists with
 `show_bad: true`, and proofs abandoned with `oops`, which nothing reports.
-Before reporting work as finished, remove every `sorry`, `oops` and
-diagnostic command you added (grep the changed files), then run `isabelle build -D <formal-root>` with the
-Isabelle2026 executable, as the project requires. Use the project's formal
-instructions for build options and its conventions for proof completeness.
+So grep the changed files for both before reporting. The final build that
+`isabelle-proving` asks for is `isabelle build -D <formal-root>` with the
+Isabelle2026 executable; use the project's formal instructions for build
+options and its conventions for proof completeness.

@@ -253,8 +253,8 @@ A project is one of two kinds, recorded in its descriptor:
   conventions block in `formal/AGENTS.md` for the code-level model.
 - `theory`, from `init --kind theory`, is for Isabelle theories with no
   implementation to model. It gets only the setup, proving and workflow
-  skills (`isabelle-setup`, `isabelle-proving` and `isabelle-ic2-iq`; under
-  Isabelle2026, `isabelle-pide-ai` and `isabelle-proving`), the same worker
+  skills (`isabelle-setup`, `isabelle-proving`, and `isabelle-ic2-iq` or,
+  under Isabelle2026, `isabelle-pide-ai`), the same worker
   profiles and MCP server as a code project, a blank session that
   imports `Main` (its `ROOT` still makes `HOL-Library` importable), and a
   `formal/AGENTS.md` without conventions. The project supplies its own
@@ -311,16 +311,17 @@ only what its inventory records.
 ## The extension directory
 
 `extension/` holds what projects receive: the `skills/` tree
-(`isabelle-setup` for binding a project, `isabelle-proving` for developing
-proofs and specifications in either release, `isabelle-ic2-iq` for the two
-Isabelle2025-2 theory-editing workflows and delegation to the proof worker,
+(`isabelle-setup` for binding a project and checking the setup in either
+release, `isabelle-proving` for developing proofs and specifications in
+either release, `isabelle-ic2-iq` for the setup and the two theory-editing
+workflows of Isabelle2025-2 and delegation to the proof worker,
 `isabelle-modeling` for the code-level model standard and its conventions
 interview, `isabelle-differential` for testing an exported model against
 its implementation, `isabelle-assurance` for stating what the work
 establishes; a theory project receives only the first three, as the
 manifest's `kinds` lists say; an Isabelle2026 project receives
-`isabelle-pide-ai`, for setup and the PIDE AI workflow, in place of
-`isabelle-setup` and `isabelle-ic2-iq`, from `manifest-pide-ai.json`); the
+`isabelle-pide-ai`, for its setup steps and the PIDE AI workflow, in place
+of `isabelle-ic2-iq`, from `manifest-pide-ai.json`); the
 worker profiles `agents/ic2-prover.md` (Claude Code) and
 `agents/ic2_prover.toml` (Codex CLI), both rendered from
 `agents/ic2-prover.instructions.md` by `scripts/render-agents.sh` (`make

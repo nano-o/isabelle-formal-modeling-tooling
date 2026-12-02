@@ -40,7 +40,7 @@ for manifest in (project, pide):
 # skill and its release's workflow skill, and only the three skills of the
 # code-level method are for code projects alone, in both releases.
 for manifest, kept_in_every_kind in ((project, {"isabelle-setup", "isabelle-proving", "isabelle-ic2-iq"}),
-                                     (pide, {"isabelle-pide-ai", "isabelle-proving"})):
+                                     (pide, {"isabelle-setup", "isabelle-pide-ai", "isabelle-proving"})):
     assert manifest["kinds"] == ["code", "theory"], manifest["kinds"]
     for skill in manifest["skills"]:
         assert set(skill.get("kinds", manifest["kinds"])) <= set(manifest["kinds"]), skill

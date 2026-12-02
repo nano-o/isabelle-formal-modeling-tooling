@@ -48,7 +48,7 @@ MODULE_DIR = SOURCE / 'scripts'
 SKILLS = ('isabelle-setup', 'isabelle-modeling', 'isabelle-proving', 'isabelle-ic2-iq', 'isabelle-differential',
           'isabelle-assurance')
 THEORY_SKILLS = ('isabelle-ic2-iq', 'isabelle-proving', 'isabelle-setup')
-PIDE_AI_THEORY_SKILLS = ('isabelle-pide-ai', 'isabelle-proving')
+PIDE_AI_THEORY_SKILLS = ('isabelle-pide-ai', 'isabelle-proving', 'isabelle-setup')
 CODE_ONLY = ('isabelle-assurance', 'isabelle-differential', 'isabelle-modeling')
 DRIVER = '''
 import sys
@@ -153,17 +153,21 @@ class ToolingTests(unittest.TestCase):
             {'hooks': [{'type': 'command', 'command': '"$CLAUDE_PROJECT_DIR/bin/session-hook.sh"'}]}))
         cls.git_in(cls.runtime, 'add', '-A')
         cls.git_in(cls.runtime, 'commit', '-qm', 'extras')
-        # before-split, off stable: isabelle-proving held the ic2 and I/Q workflows and only Isabelle2025-2
-        # projects had it, as before isabelle-ic2-iq.
+        # before-split, off stable: isabelle-proving held the ic2 and I/Q workflows, and only Isabelle2025-2
+        # projects had it and isabelle-setup, as before isabelle-ic2-iq.
         cls.git_in(cls.runtime, 'checkout', '-q', '-b', 'before-split', 'stable')
-        for path, dropped in ((manifest_path, 'isabelle-ic2-iq'),
-                              (cls.runtime / 'extension/project/manifest-pide-ai.json', 'isabelle-proving')):
+        for path, dropped in ((manifest_path, {'isabelle-ic2-iq'}),
+                              (cls.runtime / 'extension/project/manifest-pide-ai.json',
+                               {'isabelle-proving', 'isabelle-setup'})):
             manifest = json.loads(path.read_text())
-            manifest['skills'] = [skill for skill in manifest['skills'] if skill['name'] != dropped]
+            manifest['skills'] = [skill for skill in manifest['skills'] if skill['name'] not in dropped]
             path.write_text(json.dumps(manifest, indent=2) + '\n')
         cls.git_in(cls.runtime, 'rm', '-rq', 'extension/skills/isabelle-ic2-iq')
         proving = cls.runtime / 'extension/skills/isabelle-proving/SKILL.md'
         proving.write_text(proving.read_text() + '\nThe ic2 and I/Q workflows were here.\n')
+        (cls.runtime / 'extension/project/instructions-pide-ai.md').write_text(
+            '<!-- Managed by isabelle-tooling; change it with `isabelle-tooling update`. -->\n'
+            '## Isabelle formal model\n\nRead the `isabelle-pide-ai` skill.\n')
         cls.git_in(cls.runtime, 'commit', '-qam', 'before split')
         cls.git_in(cls.runtime, 'checkout', '-q', 'main')
         cls.cli = cls.runtime / 'bin/isabelle-tooling'
@@ -305,7 +309,7 @@ class ToolingTests(unittest.TestCase):
         # Outside a project, every release's skills, marked when only one release installs them.
         listed = self.it('skills', 'list', cwd=self.work).out.splitlines()
         self.assertEqual([line.split(' [')[0] for line in listed[1:]], [*SKILLS, 'isabelle-pide-ai'])
-        self.assertIn('isabelle-setup [code, theory; Isabelle2025-2 only]: ', listed[1])
+        self.assertIn('isabelle-setup [code, theory]: ', listed[1])
         self.assertIn('isabelle-modeling [code]: ', listed[2])
         self.assertIn('isabelle-proving [code, theory]: ', listed[3])
         self.assertIn('isabelle-ic2-iq [code, theory; Isabelle2025-2 only]: ', listed[4])
@@ -399,7 +403,8 @@ class ToolingTests(unittest.TestCase):
 
     def test_update_across_the_split_of_the_proving_skill(self):
         # Isabelle2025-2 projects keep isabelle-proving and gain isabelle-ic2-iq; Isabelle2026 projects gain
-        # isabelle-proving beside isabelle-pide-ai, in both kinds.
+        # isabelle-proving and isabelle-setup beside isabelle-pide-ai, in both kinds, and a root block that
+        # names isabelle-setup.
         for release, kind, before, after in (
                 ('Isabelle2025-2', 'theory', ('isabelle-proving', 'isabelle-setup'), THEORY_SKILLS),
                 ('Isabelle2025-2', 'code', tuple(sorted(set(SKILLS) - {'isabelle-ic2-iq'})), tuple(sorted(SKILLS))),
@@ -411,6 +416,7 @@ class ToolingTests(unittest.TestCase):
                 self.it('init', '--session', 'Demo', '--kind', kind, '--isabelle-version', release,
                         '--revision', 'before-split')
                 self.assertEqual(self.skill_dirs(), (before, before))
+                self.assertEqual('start with `isabelle-setup`' in self.read('AGENTS.md'), release == 'Isabelle2025-2')
                 old_proving = (self.project / '.agents/skills/isabelle-proving/SKILL.md')
                 old_proving = old_proving.read_bytes() if old_proving.exists() else None
                 self.commit_all()
@@ -423,6 +429,7 @@ class ToolingTests(unittest.TestCase):
                 self.assertNotEqual(old_proving, self.read('.agents/skills/isabelle-proving/SKILL.md').encode())
                 inventory = json.loads(self.read('.isabelle-tooling/inventory.json'))
                 self.assertEqual(inventory['directories'], [f'.agents/skills/{name}' for name in after])
+                self.assertIn('start with `isabelle-setup`', self.read('AGENTS.md'))
                 self.check()
 
     def test_pide_ai_max_memory_is_a_descriptor_key(self):

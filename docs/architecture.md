@@ -119,7 +119,8 @@ both hosts and a block in the root instruction files. An inventory in
 doctor detect drift and partial installs. The code those files call still
 runs from the one tooling clone that `ISABELLE_TOOLING_ROOT` names, which
 must be at the project's pin. Each release has its own manifest: the
-release-independent proof skill, `isabelle-proving`, goes to both, with
-`isabelle-ic2-iq` for the ic2 and I/Q workflows under Isabelle2025-2 and
-`isabelle-pide-ai` for PIDE AI under Isabelle2026, which also receives the
-`isabelle-pide-mcp` server entries instead of `iq` and no worker profiles.
+release-independent skills, `isabelle-setup` and `isabelle-proving`, go to
+both, with `isabelle-ic2-iq` for the setup and the ic2 and I/Q workflows
+under Isabelle2025-2 and `isabelle-pide-ai` for the setup and PIDE AI under
+Isabelle2026, which also receives the `isabelle-pide-mcp` server entries
+instead of `iq` and no worker profiles.

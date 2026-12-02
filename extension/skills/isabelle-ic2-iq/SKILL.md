@@ -1,6 +1,6 @@
 ---
 name: isabelle-ic2-iq
-description: Editing and checking Isabelle theories in an Isabelle2025-2 project — the two workflows (Isabelle/IQ in the jEdit worktree, or a native ic2 server in a dedicated ic2 worktree), the check-locates / REPL-iterates loop, the command timeout, prover-death recovery, diagnostic commands in the I/R REPL, and delegating proof work to the ic2-prover worker. Use with isabelle-proving whenever a task edits or checks a .thy file in such a project.
+description: Setting up, editing and checking Isabelle theories in an Isabelle2025-2 project — the release's setup steps (Isabelle on PATH, the I/R environment, the ic2 component, the I/Q plugin and token, jEdit), the two workflows (Isabelle/IQ in the jEdit worktree, or a native ic2 server in a dedicated ic2 worktree), the check-locates / REPL-iterates loop, the command timeout, prover-death recovery, diagnostic commands in the I/R REPL, and delegating proof work to the ic2-prover worker. Use with isabelle-proving whenever a task edits or checks a .thy file in such a project.
 ---
 
 # Editing and checking theories with ic2 and Isabelle/IQ
@@ -135,6 +135,68 @@ cd <worktree>
   later in the theory are still processing.  Before reporting the edit as
   clean, wait for whole-document status and then inspect diagnostics and
   `sorry` positions.
+
+## Setup
+
+This release's steps, between `isabelle-setup`'s runtime clone (§1) and its
+doctor (§4). The ic2 and I/Q code lives in the tooling clone's `AutoCorrode`
+submodule; if `$ISABELLE_TOOLING_ROOT/AutoCorrode/ic2/etc/build.props` is
+missing, the submodule is not populated: show
+`git -C "$ISABELLE_TOOLING_ROOT" submodule update --init`.
+
+### Locate Isabelle
+
+Order, fixed: `isabelle` on `PATH`, else the executable or installation named
+by `ISABELLE_TOOLING_ISABELLE`. Its `isabelle version` must print
+Isabelle2025-2. If none is found, **stop**: name the release and its
+download page, <https://isabelle.in.tum.de>, and tell the user to unpack it
+where they like and put its `bin/` on `PATH` or set
+`ISABELLE_TOOLING_ISABELLE`. Do not download or install Isabelle; do not
+continue to later steps.
+
+### Build products inside the clone
+
+This writes only inside the tooling clone:
+
+```bash
+"$ISABELLE_TOOLING_ROOT/scripts/setup-ir-venv.sh"   # .venv/ for the I/R bridge
+```
+
+### The steps that touch the home directory (user runs them)
+
+Show each with what it writes and how to undo it. Run one only when the user
+says so.
+
+- **Register the ic2 component and build its JAR.**
+  `"$ISABELLE_TOOLING_ROOT/scripts/build-ic2.sh"` runs
+  `isabelle components -u $ISABELLE_TOOLING_ROOT/AutoCorrode/ic2`, adding one
+  line to `$ISABELLE_HOME_USER/etc/components`, then `isabelle scala_build`,
+  which writes the JAR inside the clone. Exactly one ic2 component may be
+  registered; if `isabelle components -l` already lists another `ic2`, show
+  the pair `isabelle components -x OLD` then `-u NEW`. Undo: `isabelle
+  components -x $ISABELLE_TOOLING_ROOT/AutoCorrode/ic2`.
+- **Install the I/Q jEdit plugin** (jEdit workflow only; jEdit must be closed):
+  `"$ISABELLE_TOOLING_ROOT/scripts/install-iq-plugin.sh"` writes one JAR and a
+  stamp under `$ISABELLE_HOME_USER/jedit/jars/`. Undo: delete those two files.
+- **Create the I/Q token** at `~/.config/isabelle-iq/auth-token`, mode 600:
+  `mkdir -p ~/.config/isabelle-iq && (umask 077; openssl rand -hex 32 >
+  ~/.config/isabelle-iq/auth-token)`. The jEdit launcher and the project's
+  `iq` server read it; agents never do, and never print it.
+
+### Starting jEdit
+
+For the jEdit workflow, start jEdit through the tooling, never with a plain
+`isabelle jedit`:
+
+```bash
+"$ISABELLE_TOOLING_ROOT/scripts/launch_jedit.sh" --project <formal root> --session <Name> --venv "$ISABELLE_TOOLING_ROOT/.venv" <Name>/<Name>.thy
+```
+
+The launcher passes I/Q the token from `~/.config/isabelle-iq/auth-token` in
+`IQ_AUTH_TOKEN` and limits it to the formal root; the project's `iq` server
+authenticates with the same file. A jEdit started without the launcher has a
+random token, and every I/Q call then fails with "I/Q did not accept the
+token".
 
 ## Delegating autonomous proof work
 

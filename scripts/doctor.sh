@@ -250,11 +250,12 @@ PYEOF
 if [[ "$use_pide_ai" == true && "$isabelle_version" == Isabelle2026 ]]; then
   if pide_report="$(pide_ai_ready 2>&1)"; then
     ok "PIDE AI $PIDE_AI_REVISION is registered and built."
-    # Without it the launcher still starts the server, with a warning.
+    # Without them the launcher still starts the server, with a warning.
     if pide_report="$(pide_ai_extensions_ready 2>&1)"; then
       ok "PIDE AI Tool_Extensions (sledgehammer, build_document) are registered and built."
     else
-      problem "${pide_report#ERROR: }"
+      pide_report="${pide_report#ERROR: }"
+      problem "${pide_report:-$PIDE_AI_EXTENSIONS_ABSENT}"
     fi
   else
     problem "${pide_report#ERROR: }"
@@ -268,6 +269,15 @@ if [[ "$use_pide_ai" == true && "$isabelle_version" == Isabelle2026 ]]; then
     else
       problem "$preferences does not set $PIDE_AI_DISK_OPTION = false, so the PIDE AI launcher refuses to start. Close any Isabelle2026 jEdit (it rewrites that file when it exits), then run $TOOLING_ROOT/scripts/setup-pide-ai.sh"
     fi
+    # A tool filter hides tools from every server, whatever setup registered.
+    # The defaults, include "*" and exclude "", filter nothing.
+    mapfile -t tool_filters < <(
+      sed -nE 's/^[[:space:]]*(pide_ai_tools_(include|exclude)[[:space:]]*=.*[^[:space:]])[[:space:]]*$/\1/p' \
+        "$preferences" 2>/dev/null |
+        grep -vxE 'pide_ai_tools_include[[:space:]]*=[[:space:]]*("\*"|\*)|pide_ai_tools_exclude[[:space:]]*=[[:space:]]*""' || true)
+    for tool_filter in "${tool_filters[@]}"; do
+      note "$preferences sets $tool_filter, so PIDE AI servers leave out the tools it filters, whatever setup registered"
+    done
   fi
 
   # The server's memory cap, as the launcher applies it.

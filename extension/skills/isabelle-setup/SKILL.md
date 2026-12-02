@@ -147,7 +147,8 @@ Under Isabelle2025-2 it also checks the AutoCorrode submodule, the ic2
 component and its JAR, systemd user scopes, the I/Q plugin and token, and
 the I/R environment. Under Isabelle2026 it checks the PIDE AI component, its
 `Tool_Extensions` and their JARs, the preference that saves ASCII symbols,
-the server's memory cap, and raw symbol glyphs in the theory sources.
+the server's memory cap, and raw symbol glyphs in the theory sources, and
+notes a preference that leaves the server's tools out.
 
 A green doctor and a building empty session is the finished setup. Then
 hand over to `isabelle-proving` with the release's workflow skill; in a code

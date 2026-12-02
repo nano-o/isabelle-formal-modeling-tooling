@@ -54,8 +54,12 @@ and the other diagnostic commands. Under PIDE AI there are two ways:
   line, as in `have "P" by auto`, also pass `line_prefix`: the line from its
   first character, indentation included, to the end of the goal's command.
   Set `timeout_ms` to 30000. The result's `proofs` lists what it found. If
-  `list_extensions` does not list the tool, use the commands below and tell
-  the user that the tooling setup is out of date (doctor fails).
+  `list_extensions` does not list the tool, use the commands below, and run
+  doctor before telling the user why. Doctor fails when Isabelle2026 does
+  not load the pinned Tool_Extensions, which setup fixes, and notes a
+  `pide_ai_tools_include` or `pide_ai_tools_exclude` preference that leaves
+  tools out. If it reports neither, the server probably started before setup
+  registered them: ask the user to restart it (`/mcp` in Claude Code).
 - Diagnostic commands such as `try0`, `sledgehammer [timeout = 30]`,
   `find_theorems`, `find_consts`, `quickcheck` and `nitpick [timeout = 20]`,
   written into a theory with `edit_get_state`, report their output as info. `edit_get_state` and

@@ -73,6 +73,45 @@ git_project() {
   git -C "$1" commit -qm "test project"
 }
 
+# pide_ai_layout DIR: the component layout of PIDE AI at DIR, where each
+# component's etc/settings sets its variable to its directory, as upstream's
+# do. The top-level etc/components lists AI, MCP and Symbols, not
+# Tool_Extensions.
+pide_ai_layout() {
+  local entry component
+  for entry in AI:PIDE_AI_HOME MCP:PIDE_MCP_HOME Symbols:SYMBOLS_HOME \
+      Tool_Extensions:PIDE_AI_TOOL_EXTENSIONS_HOME; do
+    component="$1/${entry%%:*}"
+    mkdir -p "$component/etc" "$component/lib"
+    # shellcheck disable=SC2016
+    printf '%s="$COMPONENT"\n' "${entry#*:}" >"$component/etc/settings"
+  done
+  mkdir -p "$1/etc"
+  printf 'Symbols\nAI\nMCP\n' >"$1/etc/components"
+}
+
+# pide_ai_pin TOOLING VERSION: commit a PIDE AI layout for the Isabelle build
+# VERSION as a pin in the tooling copy TOOLING, with its JARs built and, as
+# upstream's, ignored by Git; point TOOLING's pide-ai-common.sh at it and
+# print its directory.
+pide_ai_pin() {
+  local stage="$1/.pide-ai/stage" revision
+  pide_ai_layout "$stage"
+  printf '%s\n' "$2" >"$stage/ISABELLE_VERSION"
+  printf 'lib/\n' >"$stage/.gitignore"
+  : >"$stage/AI/lib/isabelle_pide_ai.jar"
+  : >"$stage/MCP/lib/isabelle_pide_mcp.jar"
+  : >"$stage/Symbols/lib/symbols.jar"
+  : >"$stage/Tool_Extensions/lib/pide_ai_tool_extensions.jar"
+  git -C "$stage" init -q
+  git -C "$stage" add -A
+  git -C "$stage" commit -qm pin
+  revision="$(git -C "$stage" rev-parse HEAD)"
+  mv "$stage" "$1/.pide-ai/$revision"
+  sed -i "s/^PIDE_AI_REVISION=.*/PIDE_AI_REVISION=$revision/" "$1/scripts/pide-ai-common.sh"
+  printf '%s\n' "$1/.pide-ai/$revision"
+}
+
 # wait_for_line FILE PATTERN: wait up to ten seconds for a line of FILE to
 # match the extended regular expression PATTERN.
 wait_for_line() {

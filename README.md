@@ -109,8 +109,11 @@ should git-ignore. The setup command prints the
 corresponding `components -x` commands for unregistering both. Run setup
 again after a tooling update changes the pin or what setup installs, after
 moving the tooling clone, or when using a different Isabelle user home. Setup
-replaces the registrations of an earlier pin, but refuses a PIDE AI component
-registered by anything else, including a hand-registered `Tool_Extensions`.
+replaces the registrations of an earlier pin, core and `Tool_Extensions` in
+one `components -x` call, since each call first compiles what is registered.
+Before it changes any registration, it refuses every other PIDE AI component
+that Isabelle2026 loads, including a hand-registered `Tool_Extensions` listed
+before the pinned one, whose duplicate tools would stop the server.
 
 Setup also sets `pide_ai_unicode_symbols_disk = false` in the Isabelle2026
 user preferences, `$ISABELLE_HOME_USER/etc/preferences`, keeping the other
@@ -151,7 +154,9 @@ variables. PIDE AI has a separate document session from jEdit. Coordinate
 file ownership when using both. Use the Isabelle2026 executable with
 `build -D <formal-root>` for final verification. Without the registered
 `Tool_Extensions`, the launcher warns on standard error and starts the server
-with the core tools only, and doctor fails until setup is rerun.
+with the core tools only, and doctor fails until setup is rerun. The launcher
+refuses to start when Isabelle2026 loads a PIDE AI component from outside the
+pin, or when the pinned `Tool_Extensions` lack their JAR.
 
 The launcher never passes `pide_mcp -p PORT`, so the server serves no TCP
 port: PIDE AI's TCP port has no authentication, and any local user could
@@ -527,7 +532,9 @@ token; and the I/R environment against the lock file. For an Isabelle2026
 project, doctor checks the PIDE AI component, its `Tool_Extensions` and their
 JARs instead of the AutoCorrode submodule, the ic2 component, systemd user scopes, the I/Q plugin
 and token, and the I/R environment, and then the preference that makes
-sessions started with `start_session` save ASCII escapes, the server's memory
+sessions started with `start_session` save ASCII escapes, a
+`pide_ai_tools_include` or `pide_ai_tools_exclude` preference that leaves
+tools out (a note), the server's memory
 cap as the launcher would apply it, and the project's theory sources for raw
 Isabelle symbol glyphs, which the batch build rejects (`isabelle symbols FILE`
 rewrites them as escapes). Doctor prints remediation commands without running

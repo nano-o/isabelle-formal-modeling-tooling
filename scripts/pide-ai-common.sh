@@ -14,10 +14,51 @@ pide_ai_checkout_ok() {
     git -C "$PIDE_AI_DIR" diff --quiet HEAD --
 }
 
+# Each PIDE AI component sets one of these settings to its own directory: the
+# core's AI, MCP and Symbols, and Tool_Extensions.
+PIDE_AI_COMPONENT_VARIABLES=(PIDE_AI_HOME PIDE_MCP_HOME SYMBOLS_HOME PIDE_AI_TOOL_EXTENSIONS_HOME)
+
+# pide_ai_loaded_components: fill PIDE_AI_LOADED_COMPONENTS with each
+# directory from which Isabelle2026 loads a PIDE AI component: every component
+# whose etc/settings sets one of PIDE_AI_COMPONENT_VARIABLES, and the value
+# that getenv gives each. getenv names only the last component to set a
+# variable, so a copy registered before the pinned one shows only in the
+# components; two copies of Tool_Extensions stop the server with a duplicate
+# tool.
+PIDE_AI_LOADED_COMPONENTS=()
+pide_ai_loaded_components() {
+  local components pattern variable dir path seen
+  local -a dirs=()
+  components="$("$ISABELLE_CMD" getenv -b ISABELLE_COMPONENTS)" ||
+    die "Cannot read ISABELLE_COMPONENTS from Isabelle2026."
+  pattern="^[[:space:]]*(export[[:space:]]+)?($(IFS='|'; echo "${PIDE_AI_COMPONENT_VARIABLES[*]}"))="
+  PIDE_AI_LOADED_COMPONENTS=()
+  IFS=: read -r -a dirs <<<"$components"
+  for dir in "${dirs[@]}"; do
+    if [[ -n "$dir" && -f "$dir/etc/settings" ]] && grep -qE "$pattern" "$dir/etc/settings"; then
+      PIDE_AI_LOADED_COMPONENTS+=("$dir")
+    fi
+  done
+  for variable in "${PIDE_AI_COMPONENT_VARIABLES[@]}"; do
+    path="$("$ISABELLE_CMD" getenv -b "$variable")" || die "Cannot read $variable from Isabelle2026."
+    [[ -n "$path" ]] || continue
+    for seen in "${PIDE_AI_LOADED_COMPONENTS[@]}"; do
+      [[ "$seen" != "$path" ]] || continue 2
+    done
+    PIDE_AI_LOADED_COMPONENTS+=("$path")
+  done
+}
+
 # A read-only check. Running the Isabelle tool itself can compile Scala.
 pide_ai_ready() {
   pide_ai_checkout_ok ||
     die "PIDE AI source is missing or differs from $PIDE_AI_REVISION. Run $TOOLING_ROOT/scripts/setup-pide-ai.sh."
+  local dir
+  pide_ai_loaded_components
+  for dir in "${PIDE_AI_LOADED_COMPONENTS[@]}"; do
+    [[ "$dir" == "$PIDE_AI_DIR/"* ]] ||
+      die "Isabelle2026 loads a PIDE AI component from $dir, outside the pin $PIDE_AI_DIR. Run $TOOLING_ROOT/scripts/setup-pide-ai.sh, which replaces an earlier pin and names any other registration to remove."
+  done
   local ai_home mcp_home symbols_home
   ai_home="$("$ISABELLE_CMD" getenv -b PIDE_AI_HOME)" || die "Cannot read PIDE_AI_HOME from Isabelle2026."
   mcp_home="$("$ISABELLE_CMD" getenv -b PIDE_MCP_HOME)" || die "Cannot read PIDE_MCP_HOME from Isabelle2026."
@@ -30,12 +71,19 @@ pide_ai_ready() {
     die "PIDE AI JARs are missing. Run $TOOLING_ROOT/scripts/setup-pide-ai.sh."
 }
 
-# The same for Tool_Extensions, after pide_ai_ready. A registered component
-# whose JAR is missing would be compiled when the server starts.
+# pide_ai_extensions_ready: the same for Tool_Extensions, after pide_ai_ready,
+# which refuses them from outside the pin. Return 1, saying nothing, when
+# Isabelle2026 loads none, as in a user home that setup registered before
+# Tool_Extensions: the server then serves the core tools alone, and
+# PIDE_AI_EXTENSIONS_ABSENT says so. Die when the pinned ones lack their JAR,
+# which Isabelle would compile as the server starts, as for the core's.
+# shellcheck disable=SC2034  # for the launcher, setup and doctor
+PIDE_AI_EXTENSIONS_ABSENT="Isabelle2026 does not load the PIDE AI Tool_Extensions, which serve the sledgehammer and build_document tools. Run $TOOLING_ROOT/scripts/setup-pide-ai.sh."
 pide_ai_extensions_ready() {
   local extensions_home
   extensions_home="$("$ISABELLE_CMD" getenv -b PIDE_AI_TOOL_EXTENSIONS_HOME)" ||
     die "Cannot read PIDE_AI_TOOL_EXTENSIONS_HOME from Isabelle2026."
+  [[ -n "$extensions_home" ]] || return 1
   [[ "$extensions_home" == "$PIDE_AI_EXTENSIONS_DIR" ]] ||
     die "Isabelle2026 is not using the pinned PIDE AI Tool_Extensions, which serve the sledgehammer and build_document tools. Run $TOOLING_ROOT/scripts/setup-pide-ai.sh."
   [[ -f "$extensions_home/lib/pide_ai_tool_extensions.jar" ]] ||

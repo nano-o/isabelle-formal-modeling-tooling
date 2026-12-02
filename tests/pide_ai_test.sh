@@ -19,24 +19,10 @@ cp "$TEST_DIR/../scripts/common.sh" "$TEST_DIR/../scripts/pide-ai-common.sh" "$t
 cp "$TEST_DIR/../extension/bin/pide-ai.sh" "$tooling/extension/bin/"
 LAUNCHER="$tooling/extension/bin/pide-ai.sh"
 
-# The pin, with its JARs already built.
-stage="$tooling/.pide-ai/stage"
-for component in AI MCP Symbols Tool_Extensions; do
-  mkdir -p "$stage/$component/lib"
-done
-mkdir "$stage/etc"
-printf 'Symbols\nAI\nMCP\n' >"$stage/etc/components"
-: >"$stage/AI/lib/isabelle_pide_ai.jar"
-: >"$stage/MCP/lib/isabelle_pide_mcp.jar"
-: >"$stage/Symbols/lib/symbols.jar"
-: >"$stage/Tool_Extensions/lib/pide_ai_tool_extensions.jar"
-git -C "$stage" init -q
-git -C "$stage" add -A
-git -C "$stage" commit -qm pin
-revision="$(git -C "$stage" rev-parse HEAD)"
-pin="$tooling/.pide-ai/$revision"
-mv "$stage" "$pin"
-sed -i "s/^PIDE_AI_REVISION=.*/PIDE_AI_REVISION=$revision/" "$tooling/scripts/pide-ai-common.sh"
+# The pin, with its JARs already built, and a copy of upstream's components.
+pin="$(pide_ai_pin "$tooling" mock-2026)"
+upstream="$TEST_TMP_DIR/isabelle-pide-ai"
+pide_ai_layout "$upstream"
 
 sed -i 's/^isabelle_version=.*/isabelle_version=Isabelle2026/' "$PROJECT/isabelle-tooling.conf"
 home_user="$TEST_TMP_DIR/isabelle-home-user"
@@ -66,11 +52,15 @@ case "$1" in
       printenv -0 >"$3"
       exit 0
     fi
+    # The pinned core and MOCK_EXTENSIONS, a list of Tool_Extensions
+    # directories in the order they load, of which getenv names the last.
+    extensions="${MOCK_EXTENSIONS-$pin/Tool_Extensions}"
     case "$3" in
+      ISABELLE_COMPONENTS) echo "$pin:$pin/Symbols:$pin/AI:$pin/MCP${extensions:+:$extensions}" ;;
       PIDE_AI_HOME) echo "$pin/AI" ;;
       PIDE_MCP_HOME) echo "$pin/MCP" ;;
       SYMBOLS_HOME) echo "$pin/Symbols" ;;
-      PIDE_AI_TOOL_EXTENSIONS_HOME) echo "${MOCK_EXTENSIONS_HOME-$pin/Tool_Extensions}" ;;
+      PIDE_AI_TOOL_EXTENSIONS_HOME) echo "${extensions##*:}" ;;
       ISABELLE_HOME_USER) echo "$home_user" ;;
       *) exit 64 ;;
     esac ;;
@@ -165,10 +155,27 @@ grep -qx -- '--user --scope --collect -q -p MemoryMax=1G -p MemorySwapMax=0 -p O
 
 # Without Tool_Extensions, as in a user home that setup has not seen since
 # they were added, the server starts with the core tools and a warning.
-launch no-extensions 0 MOCK_EXTENSIONS_HOME=
-assert_output_contains no-extensions "WARNING: Isabelle2026 is not using the pinned PIDE AI Tool_Extensions"
+launch no-extensions 0 MOCK_EXTENSIONS=
+assert_output_contains no-extensions "WARNING: Isabelle2026 does not load the PIDE AI Tool_Extensions"
 assert_output_contains no-extensions "The server starts without the sledgehammer and build_document tools."
 [[ "$(record args)" == "$server_args" ]] || fail "no-extensions: server arguments: $(record args)"
+
+# Tool_Extensions from outside the pin are a conflict, also when the pinned
+# ones load after them and getenv names only the pinned: the server would
+# serve the other copy's tools, or stop on a duplicate tool.
+for extensions in "$upstream/Tool_Extensions" "$upstream/Tool_Extensions:$pin/Tool_Extensions"; do
+  launch foreign-extensions 2 MOCK_EXTENSIONS="$extensions"
+  assert_output_contains foreign-extensions "Isabelle2026 loads a PIDE AI component from $upstream/Tool_Extensions, outside the pin $pin."
+  [[ ! -f "$MOCK_RECORD" ]] || fail "foreign-extensions: the server ran"
+done
+
+# The pinned Tool_Extensions without their JAR, which the server would compile
+# as it starts: setup builds it, as it does the core's.
+mv "$pin/Tool_Extensions/lib/pide_ai_tool_extensions.jar" "$TEST_TMP_DIR/extensions.jar"
+launch no-extensions-jar 2
+assert_output_contains no-extensions-jar "The PIDE AI Tool_Extensions JAR is missing. Run $tooling/scripts/setup-pide-ai.sh."
+[[ ! -f "$MOCK_RECORD" ]] || fail "no-extensions-jar: the server ran"
+mv "$TEST_TMP_DIR/extensions.jar" "$pin/Tool_Extensions/lib/pide_ai_tool_extensions.jar"
 
 launch exit-status 7 MOCK_SERVER_RC=7
 

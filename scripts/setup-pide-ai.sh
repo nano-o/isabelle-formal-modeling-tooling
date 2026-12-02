@@ -74,34 +74,71 @@ replaced_pin() {
 }
 
 # registration_holding PATH: print the registered component directory that is
-# PATH or contains it.
+# PATH, or else the first that contains it, as a pin holds its AI, MCP and
+# Symbols. A Tool_Extensions is a registration of its own.
 registration_holding() {
-  local entry
+  local entry holder=""
   while IFS= read -r entry; do
-    if [[ "$1" == "$entry" || "$1" == "$entry/"* ]]; then
+    if [[ "$1" == "$entry" ]]; then
       printf '%s\n' "$entry"
       return 0
     fi
+    [[ -n "$holder" || "$1" != "$entry/"* ]] || holder="$entry"
   done < <(registered_components)
-  return 1
+  [[ -n "$holder" ]] || return 1
+  printf '%s\n' "$holder"
 }
 
-# components -x matches the registered line as given, so it also removes the
-# registration of a directory that no longer exists.
+# Before any registration changes, every PIDE AI component that Isabelle2026
+# loads from outside the pin must belong to an earlier pin that setup replaces.
+pide_ai_loaded_components
+conflicts=()
+for path in "${PIDE_AI_LOADED_COMPONENTS[@]}"; do
+  [[ "$path" != "$PIDE_AI_DIR/"* ]] || continue
+  root="$(registration_holding "$path")" ||
+    die "Isabelle2026 loads another PIDE AI component from $path, which $components_file does not register. Remove it from the settings that add it, then rerun setup."
+  if replaced_pin "$root"; then
+    continue
+  fi
+  for seen in "${conflicts[@]}"; do
+    [[ "$seen" != "$root" ]] || continue 2
+  done
+  conflicts+=("$root")
+done
+if ((${#conflicts[@]} > 0)); then
+  unregister="$(for root in "${conflicts[@]}"; do print_command "$ISABELLE_CMD" components -x "$root"; done)"
+  if ((${#conflicts[@]} == 1)); then
+    die "Another PIDE AI component is registered at ${conflicts[0]}. Unregister it, then rerun setup:
+$unregister"
+  fi
+  roots="${conflicts[0]}"
+  for root in "${conflicts[@]:1}"; do
+    roots+=", $root"
+  done
+  die "Other PIDE AI components are registered at $roots. Unregister them, then rerun setup:
+$unregister"
+fi
+
+# Each components -x first runs scala_build on what is registered, so one call
+# removes every earlier pin: removing a core in a call of its own would leave
+# its Tool_Extensions to be compiled without it. components -x matches the
+# registered line as given, so it also removes the registration of a directory
+# that no longer exists.
+replaced=()
 while IFS= read -r entry; do
   replaced_pin "$entry" || continue
   echo "Unregistering the earlier PIDE AI pin $entry"
-  "$ISABELLE_CMD" components -x "$entry"
+  replaced+=("$entry")
 done < <(registered_components)
-
-for variable in PIDE_AI_HOME PIDE_MCP_HOME SYMBOLS_HOME PIDE_AI_TOOL_EXTENSIONS_HOME; do
-  path="$("$ISABELLE_CMD" getenv -b "$variable")" || die "Cannot read $variable from Isabelle2026."
-  [[ -z "$path" || "$path" == "$PIDE_AI_DIR/"* ]] && continue
-  root="$(registration_holding "$path")" ||
-    die "Isabelle2026 loads another PIDE AI component from $path, which $components_file does not register. Remove it from the settings that add it, then rerun setup."
-  die "Another PIDE AI component is registered at $root. Unregister it, then rerun setup:
-$(print_command "$ISABELLE_CMD" components -x "$root")"
-done
+if ((${#replaced[@]} > 0)); then
+  removals=()
+  for entry in "${replaced[@]}"; do
+    removals+=(-x "$entry")
+  done
+  "$ISABELLE_CMD" components "${removals[@]}" ||
+    die "Cannot unregister the earlier PIDE AI pin: components -x compiles the registered components first, and that failed. Delete these lines from $components_file, then rerun setup:
+$(printf '  %s\n' "${replaced[@]}")"
+fi
 
 # The pin's own etc/components lists its AI, MCP and Symbols components, but
 # not Tool_Extensions, which needs a registration of its own. scala_build then
@@ -111,7 +148,7 @@ echo "Registering $PIDE_AI_DIR and $PIDE_AI_EXTENSIONS_DIR in $home_user"
 "$ISABELLE_CMD" components -u "$PIDE_AI_EXTENSIONS_DIR"
 "$ISABELLE_CMD" scala_build
 pide_ai_ready
-pide_ai_extensions_ready
+pide_ai_extensions_ready || die "Isabelle2026 does not load $PIDE_AI_EXTENSIONS_DIR after setup registered it."
 echo "PIDE AI $PIDE_AI_REVISION is ready, with the sledgehammer and build_document tools. To unregister it, run:"
 print_command "$ISABELLE_CMD" components -x "$PIDE_AI_EXTENSIONS_DIR"
 print_command "$ISABELLE_CMD" components -x "$PIDE_AI_DIR"

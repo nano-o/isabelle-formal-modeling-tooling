@@ -445,6 +445,19 @@ class ToolingTests(unittest.TestCase):
         self.assertIn('[NOTE] The PIDE AI server starts without a memory cap '
                       '(ISABELLE_TOOLING_PIDE_AI_MAX_MEMORY is none)', report)
 
+    def test_doctor_notes_a_pide_ai_tool_filter(self):
+        # A filter in the preferences hides tools whatever setup registered; the defaults filter nothing.
+        self.it('init', '--session', 'Demo', '--kind', 'theory', '--isabelle-version', 'Isabelle2026')
+        preferences = self.base / 'mock/isabelle-home-user/etc/preferences'
+        preferences.parent.mkdir(parents=True, exist_ok=True)
+        preferences.write_text('pide_ai_tools_include = "*"\npide_ai_tools_exclude = ""\n'
+                               '  pide_ai_tools_exclude = "sledgehammer"  \n')
+        self.addCleanup(preferences.unlink)
+        report = self.doctor(env=dict(self.env, MOCK_ISABELLE_VERSION='Isabelle2026'))
+        self.assertIn(f'[NOTE] {preferences} sets pide_ai_tools_exclude = "sledgehammer", so PIDE AI servers '
+                      'leave out the tools it filters, whatever setup registered', report)
+        self.assertEqual(report.count('pide_ai_tools_'), 1)
+
     def test_mcp_and_codex_configuration_are_merged_and_restored(self):
         mcp = {'mcpServers': {'other': {'command': 'other-server'}}, 'extra': [1, 2]}
         (self.project / '.mcp.json').write_text(json.dumps(mcp))

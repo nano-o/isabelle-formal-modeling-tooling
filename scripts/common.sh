@@ -79,7 +79,7 @@ DESCRIPTOR_REQUIRED_KEYS=(
 )
 DESCRIPTOR_OPTIONAL_KEYS=(
   tooling_revision ic2_max_heap export_name model_dispatch audit_collection
-  model_kind
+  model_kind pide_ai_max_memory
 )
 DESCRIPTOR_KINDS=(code theory)
 # Keys whose values are paths relative to a root; they may not be absolute and

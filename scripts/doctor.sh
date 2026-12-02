@@ -250,8 +250,100 @@ PYEOF
 if [[ "$use_pide_ai" == true && "$isabelle_version" == Isabelle2026 ]]; then
   if pide_report="$(pide_ai_ready 2>&1)"; then
     ok "PIDE AI $PIDE_AI_REVISION is registered and built."
+    # Without them the launcher still starts the server, with a warning.
+    if pide_report="$(pide_ai_extensions_ready 2>&1)"; then
+      ok "PIDE AI Tool_Extensions (sledgehammer, build_document) are registered and built."
+    else
+      pide_report="${pide_report#ERROR: }"
+      problem "${pide_report:-$PIDE_AI_EXTENSIONS_ABSENT}"
+    fi
   else
     problem "${pide_report#ERROR: }"
+  fi
+
+  # Symbols on disk: the launcher refuses to start without the preference.
+  if [[ -n "$isabelle_home_user" ]]; then
+    preferences="$(pide_ai_preferences "$isabelle_home_user")"
+    if [[ "$(pide_ai_disk_preference "$preferences")" == false ]]; then
+      ok "PIDE AI sessions save Isabelle symbols as ASCII escapes ($PIDE_AI_DISK_OPTION = false in $preferences)"
+    else
+      problem "$preferences does not set $PIDE_AI_DISK_OPTION = false, so the PIDE AI launcher refuses to start. Close any Isabelle2026 jEdit (it rewrites that file when it exits), then run $TOOLING_ROOT/scripts/setup-pide-ai.sh"
+    fi
+    # A tool filter hides tools from every server, whatever setup registered.
+    # The defaults, include "*" and exclude "", filter nothing.
+    mapfile -t tool_filters < <(
+      sed -nE 's/^[[:space:]]*(pide_ai_tools_(include|exclude)[[:space:]]*=.*[^[:space:]])[[:space:]]*$/\1/p' \
+        "$preferences" 2>/dev/null |
+        grep -vxE 'pide_ai_tools_include[[:space:]]*=[[:space:]]*("\*"|\*)|pide_ai_tools_exclude[[:space:]]*=[[:space:]]*""' || true)
+    for tool_filter in "${tool_filters[@]}"; do
+      note "$preferences sets $tool_filter, so PIDE AI servers leave out the tools it filters, whatever setup registered"
+    done
+  fi
+
+  # The server's memory cap, as the launcher applies it.
+  if cap_error="$( (pide_ai_max_memory) 2>&1 >/dev/null)"; then
+    pide_ai_max_memory
+    if [[ "$PIDE_AI_MAX_MEMORY_MB" == none ]]; then
+      note "The PIDE AI server starts without a memory cap ($PIDE_AI_MAX_MEMORY_ORIGIN is none)"
+    elif ! ml_heap="$(pide_ai_ml_max_heap_mb "$PIDE_AI_MAX_MEMORY_MB" \
+        "$("$ISABELLE_CMD" getenv -b ISABELLE_TOOL_JAVA_OPTIONS 2>/dev/null)" 2>&1)"; then
+      problem "${ml_heap#ERROR: }"
+    elif [[ "$(uname -s)" == Darwin ]]; then
+      note "macOS cannot cap the PIDE AI server as a whole; each prover's heap is limited to ${ml_heap}M"
+    elif pide_ai_scope_check; then
+      ok "The PIDE AI server runs in a systemd user scope capped at $PIDE_AI_MAX_MEMORY ($PIDE_AI_MAX_MEMORY_ORIGIN), each prover's heap limited to ${ml_heap}M"
+    else
+      problem "The PIDE AI launcher refuses to start: it cannot cap the server's memory ($PIDE_AI_SCOPE_ERROR). It needs a systemd user session; $PIDE_AI_MAX_MEMORY_VARIABLE=none starts the server without a cap."
+    fi
+  else
+    problem "${cap_error#ERROR: }"
+  fi
+
+  # Raw glyphs in the project's sources: the batch build does not read them
+  # as Isabelle symbols. Glyphs are the code points of Isabelle's symbol table.
+  if [[ "$descriptor_ok" == true ]]; then
+    symbol_tables="$("$ISABELLE_CMD" getenv -b ISABELLE_SYMBOLS 2>/dev/null || true)"
+    relay "" < <(python3 - "$PROJECT_FORMAL_ROOT" "$symbol_tables" "$ISABELLE_CMD" <<'PYEOF'
+import os, re, shlex, sys
+root, tables, isabelle = sys.argv[1], sys.argv[2], sys.argv[3]
+glyphs = set()
+for table in filter(None, tables.split(':')):
+    try:
+        text = open(table, encoding='utf-8').read()
+    except OSError:
+        continue
+    for match in re.finditer(r'^\\<\^?[A-Za-z0-9_\']+>\s+code:\s*0x([0-9a-fA-F]+)', text, re.M):
+        glyphs.add(chr(int(match.group(1), 16)))
+if not glyphs:
+    print("[NOTE] Cannot read Isabelle2026's symbol table; theory sources were not checked for raw symbols")
+    sys.exit()
+found = []
+for directory, subdirectories, files in os.walk(root):
+    subdirectories[:] = sorted(d for d in subdirectories if not d.startswith('.'))
+    for name in sorted(files):
+        if not name.endswith(('.thy', '.ML', '.sml', '.sig')):
+            continue
+        path = os.path.join(directory, name)
+        try:
+            lines = open(path, encoding='utf-8', errors='replace').read().splitlines()
+        except OSError:
+            continue
+        hits = [(number, ''.join(sorted(set(line) & glyphs))) for number, line in enumerate(lines, 1)
+                if not glyphs.isdisjoint(line)]
+        if hits:
+            found.append((path, hits))
+if not found:
+    print(f'[OK]   No raw Isabelle symbols (Unicode glyphs) in the theory sources under {root}')
+else:
+    shown = ', '.join(f'{os.path.relpath(path, root)}:{hits[0][0]} ({hits[0][1]}, {len(hits)} line(s))'
+                      for path, hits in found[:10])
+    more = f' and {len(found) - 10} more' if len(found) > 10 else ''
+    command = ' '.join(shlex.quote(arg) for arg in [isabelle, 'symbols'] + [path for path, _ in found])
+    print(f'[FAIL] {len(found)} theory source(s) under {root} hold raw Isabelle symbols (Unicode glyphs), '
+          f"which Isabelle's batch build does not read as symbols: {shown}{more}. "
+          f'Encode them as ASCII escapes, after saving or unloading them in any editor or PIDE session: {command}')
+PYEOF
+)
   fi
 fi
 

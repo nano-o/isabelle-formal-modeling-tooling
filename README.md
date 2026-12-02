@@ -46,8 +46,10 @@ docs/                  architecture; standing notes on isolation and security
   release for ic2 and I/Q. See the Isabelle2026 workflow below for PIDE AI.
 - Git, Python 3.10 or newer, Make, OpenSSL; ShellCheck when changing the
   scripts; TeX Live only for a project's PDF document build.
-- systemd with a user session, for the prover memory bound (optional; without
-  it servers start unbounded and `doctor` says so).
+- systemd with a user session, for the ic2 prover's memory bound (optional;
+  without it ic2 servers start unbounded and `doctor` says so) and for the
+  PIDE AI server's memory cap (Isabelle2026; the launcher refuses to start
+  without it unless the cap is switched off).
 
 ## Setting up the tooling clone
 
@@ -98,11 +100,35 @@ export ISABELLE_TOOLING_ISABELLE2026=/path/to/Isabelle2026
 
 Setup fetches the pinned PIDE AI commit into `.pide-ai/` inside the tooling
 clone, registers it in the Isabelle2026 user home, and compiles the component.
-The setup command prints the corresponding `components -x` command for
-unregistering it. Run setup again after a tooling update changes the pin,
-after moving the tooling clone, or when using a different Isabelle user home.
-Setup replaces the registration of an earlier pin, but refuses a PIDE AI
-component registered by anything else.
+It also registers and compiles the pin's `Tool_Extensions`, an optional
+upstream component that the pin's own component list leaves out, which adds
+the `sledgehammer` and `build_document` tools. `sledgehammer` leaves files
+unchanged; `build_document` writes a session's LaTeX sources and PDF into
+`output/` under the project root by default, which a project that uses it
+should git-ignore. It needs a session whose ROOT sets `document = pdf` and
+lists `document_files`; the scaffolded session sets `document = false`. The setup command prints the
+corresponding `components -x` commands for unregistering both. Run setup
+again after a tooling update changes the pin or what setup installs, after
+moving the tooling clone, or when using a different Isabelle user home. Setup
+replaces the registrations of an earlier pin, core and `Tool_Extensions` in
+one `components -x` call, since each call first compiles what is registered.
+Before it changes any registration, it refuses every other PIDE AI component
+that Isabelle2026 loads, including a hand-registered `Tool_Extensions` listed
+before the pinned one, whose duplicate tools would stop the server.
+
+Setup also sets `pide_ai_unicode_symbols_disk = false` in the Isabelle2026
+user preferences, `$ISABELLE_HOME_USER/etc/preferences`, keeping the other
+lines; delete that line to undo it. The option makes PIDE AI save Isabelle
+symbols as ASCII escapes, which the batch build reads. The launcher passes it
+with `-o` as well, but PIDE AI gives `-o` options only to the session that
+the server starts itself: a session that an agent starts with the
+`start_session` tool begins from the option defaults and the user
+preferences, and without the preference it saves Unicode glyphs. The launcher
+and doctor therefore check the preference. A running Isabelle2026 jEdit
+rewrites the preferences from its own copy when it exits, which drops a line
+added meanwhile: run setup while no such jEdit runs (setup warns otherwise),
+and start jEdit afterwards. The option is PIDE AI's own, so jEdit is not
+otherwise affected, and it applies to every PIDE AI server of that user home.
 
 In a project checkout, use a tooling revision that contains the PIDE AI
 workflow. Replace `REV` with that revision and run:
@@ -127,7 +153,43 @@ session requirements, keeps project theories editable, and writes escaped
 Isabelle symbols to disk. Codex and Claude Code must inherit the exported
 variables. PIDE AI has a separate document session from jEdit. Coordinate
 file ownership when using both. Use the Isabelle2026 executable with
-`build -D <formal-root>` for final verification.
+`build -D <formal-root>` for final verification. Without the registered
+`Tool_Extensions`, the launcher warns on standard error and starts the server
+with the core tools only, and doctor fails until setup is rerun. The launcher
+refuses to start when Isabelle2026 loads a PIDE AI component from outside the
+pin, or when the pinned `Tool_Extensions` lack their JAR.
+
+The launcher never passes `pide_mcp -p PORT`, so the server serves no TCP
+port: PIDE AI's TCP port has no authentication, and any local user could
+drive the server and edit the project through it. This leaves out PIDE AI's
+command-based protocol and its `pide_ai_cli` client.
+
+The launcher, `extension/bin/pide-ai.sh`, caps the server's memory. It runs
+the server in a transient systemd user scope, `pide-ai-<checkout>-<pid>.scope`,
+with `MemoryMax` set to the cap and `MemorySwapMax=0`; the scope holds the
+server's JVM and the Poly/ML prover of every session it starts. The cap is
+`ISABELLE_TOOLING_PIDE_AI_MAX_MEMORY` if set, else the descriptor's
+`pide_ai_max_memory`, else 8G; a size such as `12G` or `12288M`, or `none` to
+start without a cap. Poly/ML sizes its heap from the machine's memory rather
+than the cgroup's, so the launcher also limits every prover's heap to the cap
+minus the JVM's `-Xmx` (4G) and 1G (`--maxheap`, through the `ML_OPTIONS`
+settings). A runaway proof then fails in its own session with "Run out of
+store", or that session's prover exits, while the server and its other
+sessions continue. Only several large sessions together reach the cap; the
+kernel then kills one process and systemd stops the whole server
+(`OOMPolicy=stop`), since a prover outlives its JVM while it is still busy.
+`journalctl --user -u 'pide-ai-*'` shows `oom-kill` then. A scope keeps the
+host's stdio, the server's pid and its exit status. When the scope cannot be
+created, for want of `systemd-run` or a user D-Bus (`XDG_RUNTIME_DIR` or
+`DBUS_SESSION_BUS_ADDRESS`, which the Codex block forwards), the launcher
+refuses to start and says why. On macOS, which has no cgroups, it starts with
+the per-prover heap limit only and warns; that path is untested.
+
+Measured on a theory project, a server with its own session and a second
+session that had loaded a 1650-line theory peaked at 5.1 GiB under the
+default 8G cap: 3.9 GiB for the JVM, whose garbage collector keeps most of its
+`-Xmx` committed, and 0.3 and 0.9 GiB for the two provers. A project that runs
+several large sessions at once should raise `pide_ai_max_memory`.
 
 ## Quick start: a new project
 
@@ -192,12 +254,14 @@ already there. The contracts behind all of this are in
 
 A project is one of two kinds, recorded in its descriptor:
 
-- `code`, the default, models an implementation. It gets all five skills, a
-  session whose entry theory imports `HOL-Library.Word`, and a conventions
-  block in `formal/AGENTS.md` for the code-level model.
+- `code`, the default, models an implementation. It gets every skill of its
+  release, a session whose entry theory imports `HOL-Library.Word`, and a
+  conventions block in `formal/AGENTS.md` for the code-level model.
 - `theory`, from `init --kind theory`, is for Isabelle theories with no
-  implementation to model. It gets `isabelle-setup` and `isabelle-proving`
-  only, the same worker profiles and `iq` server, a blank session that
+  implementation to model. It gets only the setup, proving and workflow
+  skills (`isabelle-setup`, `isabelle-proving`, and `isabelle-ic2-iq` or,
+  under Isabelle2026, `isabelle-pide-ai`), the same worker
+  profiles and MCP server as a code project, a blank session that
   imports `Main` (its `ROOT` still makes `HOL-Library` importable), and a
   `formal/AGENTS.md` without conventions. The project supplies its own
   method. The descriptor says `model_kind=theory`.
@@ -253,13 +317,18 @@ only what its inventory records.
 ## The extension directory
 
 `extension/` holds what projects receive: the `skills/` tree
-(`isabelle-setup` for binding a project, `isabelle-proving` for the two
-theory-editing workflows and the proof discipline, `isabelle-modeling` for
-the code-level model standard and its conventions interview,
-`isabelle-differential` for testing an exported model against its
-implementation, `isabelle-assurance` for stating what the work
-establishes; a theory project receives only the first two, as the
-manifest's `kinds` lists say); the worker profiles `agents/ic2-prover.md` (Claude Code) and
+(`isabelle-setup` for binding a project and checking the setup in either
+release, `isabelle-proving` for developing proofs and specifications in
+either release, `isabelle-ic2-iq` for the setup and the two theory-editing
+workflows of Isabelle2025-2 and delegation to the proof worker,
+`isabelle-modeling` for the code-level model standard and its conventions
+interview, `isabelle-differential` for testing an exported model against
+its implementation, `isabelle-assurance` for stating what the work
+establishes; a theory project receives only the first three, as the
+manifest's `kinds` lists say; an Isabelle2026 project receives
+`isabelle-pide-ai`, for its setup steps and the PIDE AI workflow, in place
+of `isabelle-ic2-iq`, from `manifest-pide-ai.json`); the
+worker profiles `agents/ic2-prover.md` (Claude Code) and
 `agents/ic2_prover.toml` (Codex CLI), both rendered from
 `agents/ic2-prover.instructions.md` by `scripts/render-agents.sh` (`make
 validate` fails when either is stale); `bin/iq-bridge.sh`, the `iq` server's
@@ -301,6 +370,7 @@ session_dir=MyProject     # relative to formal_rel
 ic2_base_session=HOL      # the logic ic2 starts from: never the project session
 ic2_max_heap=12G          # prover memory bound; optional
 isabelle_version=Isabelle2025-2
+pide_ai_max_memory=12G    # Isabelle2026: PIDE AI server memory cap; optional, 8G by default
 model_kind=theory         # optional: a theory project; absent means code
 ```
 
@@ -460,10 +530,16 @@ or its marketplace, a user-level `iq` MCP server or a user-level
 `ic2-prover` profile fails; exactly one ic2 component, registered from this
 clone, with its JAR built; systemd user scopes; the I/Q plugin stamp and
 token; and the I/R environment against the lock file. For an Isabelle2026
-project, doctor checks the PIDE AI component and its JARs instead of the
-AutoCorrode submodule, the ic2 component, systemd user scopes, the I/Q plugin
-and token, and the I/R environment. Doctor prints
-remediation commands without running them or writing files.
+project, doctor checks the PIDE AI component, its `Tool_Extensions` and their
+JARs instead of the AutoCorrode submodule, the ic2 component, systemd user scopes, the I/Q plugin
+and token, and the I/R environment, and then the preference that makes
+sessions started with `start_session` save ASCII escapes, a
+`pide_ai_tools_include` or `pide_ai_tools_exclude` preference that leaves
+tools out (a note), the server's memory
+cap as the launcher would apply it, and the project's theory sources for raw
+Isabelle symbol glyphs, which the batch build rejects (`isabelle symbols FILE`
+rewrites them as escapes). Doctor prints remediation commands without running
+them or writing files.
 
 ## Validation
 

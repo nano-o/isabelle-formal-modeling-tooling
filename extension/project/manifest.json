@@ -6,6 +6,7 @@
     {"name": "isabelle-setup", "source": "extension/skills/isabelle-setup"},
     {"name": "isabelle-modeling", "source": "extension/skills/isabelle-modeling", "kinds": ["code"]},
     {"name": "isabelle-proving", "source": "extension/skills/isabelle-proving"},
+    {"name": "isabelle-ic2-iq", "source": "extension/skills/isabelle-ic2-iq"},
     {"name": "isabelle-differential", "source": "extension/skills/isabelle-differential", "kinds": ["code"]},
     {"name": "isabelle-assurance", "source": "extension/skills/isabelle-assurance", "kinds": ["code"]}
   ],

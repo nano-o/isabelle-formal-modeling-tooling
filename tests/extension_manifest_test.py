@@ -36,16 +36,24 @@ for manifest in (project, pide):
         assert (REPO_ROOT / item["source"]).is_file(), item
     assert (REPO_ROOT / manifest["markdown_block"]).is_file()
 
-# Project kinds: a theory project gets setup and proving, and only the
-# three skills of the code-level method are for code projects alone.
-assert project["kinds"] == ["code", "theory"], project["kinds"]
-for skill in project["skills"]:
-    assert set(skill.get("kinds", project["kinds"])) <= set(project["kinds"]), skill
-for kind in project["kinds"]:
-    kept = [s["name"] for s in project["skills"] if kind in s.get("kinds", project["kinds"])]
-    assert {"isabelle-setup", "isabelle-proving"} <= set(kept), (kind, kept)
-code_only = sorted(s["name"] for s in project["skills"] if s.get("kinds") == ["code"])
-assert code_only == ["isabelle-assurance", "isabelle-differential", "isabelle-modeling"], code_only
+# Project kinds: a theory project gets setup, the release-independent proof
+# skill and its release's workflow skill, and only the three skills of the
+# code-level method are for code projects alone, in both releases.
+for manifest, kept_in_every_kind in ((project, {"isabelle-setup", "isabelle-proving", "isabelle-ic2-iq"}),
+                                     (pide, {"isabelle-setup", "isabelle-pide-ai", "isabelle-proving"})):
+    assert manifest["kinds"] == ["code", "theory"], manifest["kinds"]
+    for skill in manifest["skills"]:
+        assert set(skill.get("kinds", manifest["kinds"])) <= set(manifest["kinds"]), skill
+    for kind in manifest["kinds"]:
+        kept = [s["name"] for s in manifest["skills"] if kind in s.get("kinds", manifest["kinds"])]
+        assert set(kept) - {"isabelle-assurance", "isabelle-differential", "isabelle-modeling"} == \
+            kept_in_every_kind, (kind, kept)
+    code_only = sorted(s["name"] for s in manifest["skills"] if s.get("kinds") == ["code"])
+    assert code_only == ["isabelle-assurance", "isabelle-differential", "isabelle-modeling"], code_only
+# A skill both releases install comes from the same source with the same kinds.
+for name in {s["name"] for s in project["skills"]} & {s["name"] for s in pide["skills"]}:
+    (a,), (b,) = ([s for s in m["skills"] if s["name"] == name] for m in (project, pide))
+    assert a == b, (a, b)
 for item in project["files"] + project["json_entries"] + project["toml_blocks"]:
     assert "kinds" not in item, item
 # The root block is the same in both kinds, so it names no kind's skills.
@@ -72,6 +80,17 @@ assert codex_iq["args"] == ["-c", 'exec "$ISABELLE_TOOLING_ROOT/extension/bin/iq
 assert codex_iq["env_vars"] == ["ISABELLE_TOOLING_ROOT", "IQ_TOKEN_FILE", "XDG_CONFIG_HOME"], codex_iq["env_vars"]
 assert codex_iq["env"] == claude_iq["env"]
 assert set(codex_iq) == {"command", "args", "env_vars", "env"}, set(codex_iq)
+
+# Codex CLI, Isabelle2026: the PIDE AI launcher's variables, including the
+# user D-Bus that its memory cap's systemd scope needs, must be forwarded.
+codex_pide = tomllib.loads((REPO_ROOT / "extension/project/codex-pide-ai.toml").read_text(encoding="utf-8"))
+codex_pide = codex_pide["mcp_servers"]["isabelle-pide-mcp"]
+assert codex_pide["args"] == ["-c", 'exec "$ISABELLE_TOOLING_ROOT/extension/bin/pide-ai.sh"'], codex_pide["args"]
+assert codex_pide["env_vars"] == ["ISABELLE_TOOLING_ROOT", "ISABELLE_TOOLING_ISABELLE2026", "ISABELLE_TOOLING_ISABELLE",
+                                  "USER_HOME", "ISABELLE_TOOLING_PIDE_AI_MAX_MEMORY", "XDG_RUNTIME_DIR",
+                                  "DBUS_SESSION_BUS_ADDRESS"], codex_pide["env_vars"]
+assert load("extension/project/mcp-pide-ai.json") == {
+    "command": "${ISABELLE_TOOLING_ROOT}/extension/bin/pide-ai.sh", "args": []}
 
 # The plugin route ended with extension v0.7.1.
 for gone in (".claude-plugin", ".agents/plugins", "extension/.claude-plugin", "extension/.codex-plugin",

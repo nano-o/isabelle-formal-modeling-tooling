@@ -28,7 +28,8 @@ worktree yourself and do not touch any other one.
 Read the project's `AGENTS.md` files in the assigned worktree before starting;
 they carry the project's conventions. Generic Isabelle rules — the
 check-locates / REPL-iterates loop, the command timeout, the
-no-guessing-before-sledgehammer rule — come from the tooling's skills.
+no-guessing-before-sledgehammer rule — come from the tooling's skills
+`isabelle-proving` and `isabelle-ic2-iq`.
 
 ## Tooling
 

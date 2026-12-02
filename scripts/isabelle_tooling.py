@@ -25,7 +25,7 @@ DESCRIPTOR = 'isabelle-tooling.conf'
 REQUIRED_KEYS = ('format_version', 'source_rel', 'formal_rel', 'build_session', 'session_dir',
                  'ic2_base_session', 'isabelle_version')
 OPTIONAL_KEYS = ('tooling_revision', 'ic2_max_heap', 'export_name', 'model_dispatch', 'audit_collection',
-                 'model_kind')
+                 'model_kind', 'pide_ai_max_memory')
 KINDS = ('code', 'theory')
 ISABELLE_VERSIONS = ('Isabelle2025-2', 'Isabelle2026')
 PATH_KEYS = ('source_rel', 'formal_rel', 'session_dir', 'model_dispatch')

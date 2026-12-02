@@ -3,7 +3,9 @@
   "component": "isabelle-tooling",
   "kinds": ["code", "theory"],
   "skills": [
+    {"name": "isabelle-setup", "source": "extension/skills/isabelle-setup"},
     {"name": "isabelle-pide-ai", "source": "extension/skills/isabelle-pide-ai"},
+    {"name": "isabelle-proving", "source": "extension/skills/isabelle-proving"},
     {"name": "isabelle-modeling", "source": "extension/skills/isabelle-modeling", "kinds": ["code"]},
     {"name": "isabelle-differential", "source": "extension/skills/isabelle-differential", "kinds": ["code"]},
     {"name": "isabelle-assurance", "source": "extension/skills/isabelle-assurance", "kinds": ["code"]}

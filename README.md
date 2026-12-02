@@ -105,7 +105,8 @@ upstream component that the pin's own component list leaves out, which adds
 the `sledgehammer` and `build_document` tools. `sledgehammer` leaves files
 unchanged; `build_document` writes a session's LaTeX sources and PDF into
 `output/` under the project root by default, which a project that uses it
-should git-ignore. The setup command prints the
+should git-ignore. It needs a session whose ROOT sets `document = pdf` and
+lists `document_files`; the scaffolded session sets `document = false`. The setup command prints the
 corresponding `components -x` commands for unregistering both. Run setup
 again after a tooling update changes the pin or what setup installs, after
 moving the tooling clone, or when using a different Isabelle user home. Setup

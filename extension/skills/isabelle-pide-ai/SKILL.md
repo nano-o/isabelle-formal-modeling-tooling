@@ -41,7 +41,10 @@ are relative to the project root. The server speaks MCP over stdio only, so
 PIDE AI's `pide_ai_cli` client is not available. The `build_document` tool
 writes files: a session's LaTeX sources and PDF, into `output/` under the
 project root unless its `out_dir` says otherwise, so a project that uses it
-should git-ignore that directory.
+should git-ignore that directory. It needs a session whose ROOT sets
+`document = pdf` and lists `document_files` (the scaffolded session sets
+`document = false`), with its theories loaded first, for example by
+`get_state`.
 
 ## Commands at a goal
 

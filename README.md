@@ -102,7 +102,10 @@ Setup fetches the pinned PIDE AI commit into `.pide-ai/` inside the tooling
 clone, registers it in the Isabelle2026 user home, and compiles the component.
 It also registers and compiles the pin's `Tool_Extensions`, an optional
 upstream component that the pin's own component list leaves out, which adds
-the `sledgehammer` and `build_document` tools. The setup command prints the
+the `sledgehammer` and `build_document` tools. `sledgehammer` leaves files
+unchanged; `build_document` writes a session's LaTeX sources and PDF into
+`output/` under the project root by default, which a project that uses it
+should git-ignore. The setup command prints the
 corresponding `components -x` commands for unregistering both. Run setup
 again after a tooling update changes the pin or what setup installs, after
 moving the tooling clone, or when using a different Isabelle user home. Setup

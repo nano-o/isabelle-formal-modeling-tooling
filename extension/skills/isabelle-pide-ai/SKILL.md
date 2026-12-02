@@ -21,7 +21,10 @@ theory with `read` and `edit_get_state`, and use `get_state` to inspect the
 surrounding proof and diagnostics. Check the theory beyond the edited
 commands, especially after changes to imports or declarations. Tool paths
 are relative to the project root. The server speaks MCP over stdio only, so
-PIDE AI's `pide_ai_cli` client is not available.
+PIDE AI's `pide_ai_cli` client is not available. The `build_document` tool
+writes files: a session's LaTeX sources and PDF, into `output/` under the
+project root unless its `out_dir` says otherwise, so a project that uses it
+should git-ignore that directory.
 
 ## Closing goals
 

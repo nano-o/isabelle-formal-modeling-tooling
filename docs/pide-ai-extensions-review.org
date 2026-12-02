@@ -1,0 +1,88 @@
+#+title: Review of pide-ai-extensions
+
+I recommend fixing the pin-upgrade and duplicate-registration failures before
+merging. With a fresh Isabelle2026 user home, both new tools worked through
+MCP. The failures concern user homes that already have components registered.
+
+Reviewed all six commits from =stable= (=c3fafbc=) through =f8575ad=,
+including setup, the launcher, doctor, both project manifests, the workflow
+skills, the generated worker profiles and the migration tests.
+
+* P1 — Remove the old extension before its core during a pin upgrade
+
+Setup registers the core first and its extension second. On the next pin
+change, it removes them in that same order. Each real Isabelle2026
+=components -x= runs =scala_build= before editing the registration file.
+The second removal therefore tries to build the old extension after its
+core dependency has gone. [[file:../scripts/setup-pide-ai.sh::91][Pin replacement loop]]
+
+I registered a copy of the pinned source and JARs under an earlier
+40-hex-digit cache directory, then ran setup for the current pin. Setup
+removed the old core, printed =Not found: type PIDE_AI_Tool= and exited 2.
+The old extension was the only registration left. Rerunning setup reaches
+the same build before it can remove that entry.
+
+Remove the extension first, or pass both removals to a single =components=
+invocation. Cover a transition from a working core-plus-extension pair to a
+new pair. The current fixture checks the final file contents, but its mock
+removes entries without building the registered components.
+[[file:../tests/setup_pide_ai_test.sh::79][Mock component removal]]
+
+* P2 — Detect a foreign extension shadowed by the pinned one
+
+If a user home registers the core, a separate upstream =Tool_Extensions=,
+and the pinned =Tool_Extensions= in that order, =getenv= returns the last
+extension's path. Setup accepts it and reports that both tools are ready.
+Both registrations survive. In that fixture, the real =pide_mcp= exited 2
+with =Duplicate tool: "build_document"= before answering its first request.
+Doctor uses the same effective-path and JAR checks.
+[[file:../scripts/setup-pide-ai.sh::97][Setup conflict check]]
+[[file:../scripts/pide-ai-common.sh::35][Extension readiness check]]
+
+Check all loaded extension component paths before changing registrations.
+Name the conflicting directory in the diagnostic. Add a case with both
+copies present and the pinned copy last, alongside the existing test with
+only the foreign copy.
+
+* P2 — Distinguish an absent extension from a registered one at launch
+
+The launcher treats every extension readiness failure as a core-only launch.
+It prints that both tools will be absent, then starts Isabelle with the same
+component settings. With the pinned core and a compatible extension from a
+different directory, a real MCP =tools/list= advertised both tools. With
+the pinned extension registered and its JAR removed, Isabelle rebuilt the
+JAR at startup and again advertised both tools. The warning accurately
+describes a user home with just the core.
+[[file:../extension/bin/pide-ai.sh::20][Launcher fallback]]
+
+Keep the warning and continue when the extension is unregistered. Report a
+foreign registration as a pin conflict before starting the server. For a
+missing pinned JAR, either direct the user to setup or describe the rebuild
+that startup will attempt. Test all three states separately.
+
+* P3 — Check why Sledgehammer is missing before prescribing setup
+
+The PIDE workflow skill tells an agent that an omitted tool means setup is
+out of date and doctor fails. With both pinned components installed, I set
+=pide_ai_tools_exclude=sledgehammer=. The live =list_extensions= response
+included =build_document= and omitted =sledgehammer=. Doctor's extension
+check only reads the component path and JAR, so running setup again cannot
+resolve that configuration. Keep the suggested diagnostic-command fallback,
+then have the agent run doctor and check the tool filter or restart a server
+that predates setup before reporting a cause.
+[[file:../extension/skills/isabelle-pide-ai/SKILL.md::56][Missing-tool guidance]]
+
+* Verification
+
+- =make validate= passed, including 46 Python installation tests, manifest
+  checks, rendered-profile checks, ShellCheck and the shell suites. The
+  installation tests cover upgrades of code and theory projects on both
+  supported releases.
+- Used Isabelle2026 build =096842708b28= and PIDE AI pin =6618654= with
+  temporary Isabelle user homes and local component copies. Clean setup and
+  an immediate rerun succeeded. A core-only MCP server answered =tools/list=
+  with both extension tools absent.
+- In a temporary HOL session, =sledgehammer= returned =by simp= for a goal
+  sharing a line with its proof, using the documented =line_prefix=.
+  =build_document= produced =output/document.pdf= in the project directory.
+  Builds, tests and prover runs used a 16 GiB systemd scope with swap disabled.

@@ -46,6 +46,14 @@ should git-ignore that directory. It needs a session whose ROOT sets
 `document = false`), with its theories loaded first, for example by
 `get_state`.
 
+Tools that wait for a stable document state allow 10 seconds by default.
+If that wait expires, retry the read or state query with a larger
+`await_stable_document_state_timeout_ms`, for example `30000`. After an
+edit timeout, read the file first. The edit may already be on disk even
+if PIDE reports it as submitted but not yet applied. To see whether the
+prover is busy, call `get_session_state` with `show_statistics: true` and
+check `ml_tasks_running` and `ml_workers_active`.
+
 ## Commands at a goal
 
 `isabelle-proving` says when to run `try0`, sledgehammer, `find_theorems`
@@ -56,7 +64,8 @@ and the other diagnostic commands. Under PIDE AI there are two ways:
   `apply`, never the `sorry` or `by` after it. If a later command shares that
   line, as in `have "P" by auto`, also pass `line_prefix`: the line from its
   first character, indentation included, to the end of the goal's command.
-  Set `timeout_ms` to 30000. The result's `proofs` lists what it found. If
+  The search timeout (`timeout_ms`) defaults to 30000 and starts after
+  synchronization. The result's `proofs` lists what it found. If
   `list_extensions` does not list the tool, use the commands below, and run
   doctor before telling the user why. Doctor fails when Isabelle2026 does
   not load the pinned Tool_Extensions, which setup fixes, and notes a

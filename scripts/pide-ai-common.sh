@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Sourced after common.sh by the installer, MCP launcher and doctor.
 
-PIDE_AI_REVISION=6618654fc847f2996972e8dd8c546a57d704fb84
+PIDE_AI_REVISION=0771b112b9547fc925180c1ec1000ea92ac4f8e6
 PIDE_AI_DIR="$TOOLING_ROOT/.pide-ai/$PIDE_AI_REVISION"
 # Upstream's optional component with the sledgehammer and build_document
 # tools. The pin's etc/components does not list it, so setup registers it on

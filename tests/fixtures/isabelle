@@ -9,7 +9,7 @@ if [[ -n "${MOCK_ISABELLE_LOG:-}" ]]; then
 fi
 
 case "${1:-}" in
-  version) printf '%s\n' "${MOCK_ISABELLE_VERSION:-Isabelle2025-2}" ;;
+  version) printf '%s\n' "${MOCK_ISABELLE_VERSION:-Isabelle2026}" ;;
   getenv)
     case "${3:-}" in
       ISABELLE_TOOL_JAVA_OPTIONS) printf '%s\n' '-Djava.awt.headless=true -Xms512m -Xmx4g -Xss16m' ;;
@@ -17,7 +17,7 @@ case "${1:-}" in
     esac
     ;;
   components)
-    printf 'Available components:\n  /opt/Isabelle2025-2\n'
+    printf 'Available components:\n  /opt/Isabelle2026\n'
     [[ -f "$state_dir/components" ]] && sed 's/^/  /' "$state_dir/components"
     ;;
   ic2)

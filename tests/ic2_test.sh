@@ -118,11 +118,11 @@ run_and_capture 0 start-jedit-gone "$SCRIPT" --project-root "$proof" --dry-run s
 run_and_capture 0 check-jedit-gone "$SCRIPT" --project-root "$proof" check Test/Foo.thy
 assert_output_contains check-jedit-gone "mock ic2: check -n"
 
-# After a switch to Isabelle2026, ic2.sh still stops a server started before
+# After a switch to PIDE AI, ic2.sh still stops a server started before
 # it and removes the worktree mark, but refuses new ic2 work.
 switched="$TEST_TMP_DIR/switched"
 git_project "$switched"
-sed -i 's/^isabelle_version=.*/isabelle_version=Isabelle2026/' "$switched/isabelle-tooling.conf"
+sed -i 's/^isabelle_workflow=.*/isabelle_workflow=pide-ai/' "$switched/isabelle-tooling.conf"
 "$SCRIPT" --project-root "$switched" worktree unmark >/dev/null 2>&1 ||
   fail "switched: worktree unmark refused"
 switched_name="$("$SCRIPT" --project-root "$switched" name)"

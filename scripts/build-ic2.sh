@@ -32,7 +32,7 @@ esac
 
 [[ -f "$IC2_COMPONENT_DIR/etc/build.props" ]] ||
   die "AutoCorrode submodule is not populated; run: git -C $TOOLING_ROOT submodule update --init"
-require_isabelle
+require_isabelle2026
 home_user="$("$ISABELLE_CMD" getenv -b ISABELLE_HOME_USER)"
 
 echo "Register component (writes one line to $home_user/etc/components):"

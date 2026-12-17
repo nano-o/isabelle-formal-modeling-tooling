@@ -220,10 +220,9 @@ only caller never reads.
    them as `isabelle-proving` says.
 
 Edit and check theories as the project's workflow skill says:
-`isabelle-ic2-iq` in an Isabelle2025-2 project, through Isabelle/IQ in the
+`isabelle-ic2-iq` for `ic2-iq`, through Isabelle/IQ in the
 jEdit worktree or ic2 in an ic2 worktree, as chosen by the invoker, and
-`isabelle-pide-ai` in an Isabelle2026 one. A project has only its own
-release's workflow skill. On disk, Isabelle symbols are ASCII escapes.
+`isabelle-pide-ai` for the default workflow. On disk, Isabelle symbols are ASCII escapes.
 
 ## 4. Reviewing a code-level model
 

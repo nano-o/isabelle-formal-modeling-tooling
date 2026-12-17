@@ -58,7 +58,7 @@ if resolve_error="$( (resolve_project "$requested_root") 2>&1 >/dev/null)"; then
     problem "Formal root has no ROOT or ROOTS: $PROJECT_FORMAL_ROOT"
   elif [[ ! -d "$session_dir" ]]; then
     problem "session_dir does not exist: $session_dir"
-  elif [[ "${PROJECT_CONF[isabelle_version]}" == Isabelle2026 ]]; then
+  elif uses_pide_ai; then
     ok "PIDE AI session ${PROJECT_CONF[build_session]} in $session_dir"
   else
     ok "Session ${PROJECT_CONF[build_session]} in $session_dir (ic2 base ${PROJECT_CONF[ic2_base_session]})"
@@ -66,18 +66,11 @@ if resolve_error="$( (resolve_project "$requested_root") 2>&1 >/dev/null)"; then
 else
   problem "${resolve_error#ERROR: }"
 fi
-expected_isabelle="${PROJECT_CONF[isabelle_version]:-Isabelle2025-2}"
+expected_isabelle=Isabelle2026
 use_pide_ai=false
-find_project_executable=find_isabelle
-isabelle_env=ISABELLE_TOOLING_ISABELLE
-# find_isabelle tries PATH first, so its variable cannot override a wrong release there.
-wrong_release_hint="Put the bin/ of $expected_isabelle first on PATH; $isabelle_env is read only when no isabelle is on PATH."
-if [[ "$expected_isabelle" == Isabelle2026 ]]; then
-  use_pide_ai=true
-  find_project_executable=find_isabelle2026
-  isabelle_env=ISABELLE_TOOLING_ISABELLE2026
-  wrong_release_hint="Set $isabelle_env to its installation directory or executable."
-fi
+uses_pide_ai && use_pide_ai=true
+isabelle_env=ISABELLE_TOOLING_ISABELLE2026
+wrong_release_hint="Set $isabelle_env to its installation directory or executable."
 
 # --- ISABELLE_TOOLING_ROOT ------------------------------------------------------------
 #
@@ -96,7 +89,7 @@ fi
 
 isabelle_version=""
 isabelle_home_user=""
-if ISABELLE_CMD="$("$find_project_executable")"; then
+if ISABELLE_CMD="$(find_isabelle2026)"; then
   isabelle_version="$("$ISABELLE_CMD" version 2>/dev/null || true)"
   if [[ "$isabelle_version" == "$expected_isabelle" ]]; then
     ok "$expected_isabelle: $ISABELLE_CMD"

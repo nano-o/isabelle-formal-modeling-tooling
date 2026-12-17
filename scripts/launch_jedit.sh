@@ -6,7 +6,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 source "$SCRIPT_DIR/common.sh"
 
 PROJECT_DIR="$PWD"
-ISABELLE_CMD="${ISABELLE:-}"
+ISABELLE_CMD="${ISABELLE_TOOLING_ISABELLE2026:-${ISABELLE:-}}"
 AUTOCORRODE_ROOT="${AUTOCORRODE_BASE:-}"
 IR_HOME="${ISABELLE_IR_HOME:-}"
 IR_VENV="${IR_PYTHON_VENV:-$TOOLING_ROOT/.venv}"
@@ -139,10 +139,12 @@ done
 [[ -d "$PROJECT_DIR" ]] || die "project directory does not exist: $PROJECT_DIR"
 PROJECT_DIR="$(cd "$PROJECT_DIR" && pwd -P)"
 
-if checkout="$(find_checkout_root "$PROJECT_DIR")" &&
-  (parse_descriptor "$checkout/$DESCRIPTOR_FILE_NAME" &&
-   [[ "${PROJECT_CONF[isabelle_version]}" == Isabelle2026 ]]) 2>/dev/null; then
-  die "This launcher requires I/Q on Isabelle2025-2. For this PIDE AI project, open Isabelle2026 jEdit directly."
+if checkout="$(find_checkout_root "$PROJECT_DIR")"; then
+  parse_descriptor "$checkout/$DESCRIPTOR_FILE_NAME"
+  require_current_descriptor
+  if uses_pide_ai; then
+    die "This launcher requires isabelle_workflow=ic2-iq. For this PIDE AI project, open Isabelle2026 jEdit directly."
+  fi
 fi
 
 if [[ -z "$AUTOCORRODE_ROOT" ]]; then
@@ -190,21 +192,7 @@ if [[ "$TOKEN_MODE" =~ ^[0-7]+$ ]] && (( (8#$TOKEN_MODE & 077) != 0 )); then
 fi
 
 if [[ -z "$ISABELLE_CMD" ]]; then
-  if command -v isabelle >/dev/null 2>&1; then
-    ISABELLE_CMD="$(command -v isabelle)"
-  else
-    for candidate in \
-      "${ISABELLE_TOOLING_ISABELLE:-}" \
-      "${ISABELLE_TOOLING_ISABELLE:-/nonexistent}/bin/isabelle"
-    do
-      if [[ -x "$candidate" ]]; then
-        ISABELLE_CMD="$candidate"
-        break
-      fi
-    done
-    [[ -n "$ISABELLE_CMD" ]] ||
-      die "Isabelle not found; use --isabelle PATH or set ISABELLE"
-  fi
+  ISABELLE_CMD="$(find_isabelle2026)" || die "Isabelle2026 not found; use --isabelle PATH or set ISABELLE_TOOLING_ISABELLE2026"
 fi
 
 if [[ -d "$ISABELLE_CMD" ]]; then
@@ -218,6 +206,8 @@ if [[ -d "$ISABELLE_CMD" ]]; then
 fi
 [[ -x "$ISABELLE_CMD" ]] || die "Isabelle executable is not executable: $ISABELLE_CMD"
 ISABELLE_CMD="$(cd "$(dirname "$ISABELLE_CMD")" && pwd -P)/$(basename "$ISABELLE_CMD")"
+
+check_isabelle2026
 
 # The checkout's ic2 server may have a worker editing theories on disk. Its
 # name is derived from the checkout that carries the project descriptor.

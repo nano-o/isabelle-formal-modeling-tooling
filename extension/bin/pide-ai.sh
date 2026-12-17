@@ -11,8 +11,7 @@ source "$SCRIPT_DIR/../../scripts/pide-ai-common.sh"
 shift "$consumed"
 [[ $# -eq 0 ]] || die "usage: pide-ai.sh [--project-root DIR]"
 resolve_project "$requested_root"
-[[ "${PROJECT_CONF[isabelle_version]}" == Isabelle2026 ]] ||
-  die "PIDE AI requires isabelle_version=Isabelle2026 in $PROJECT_DESCRIPTOR."
+uses_pide_ai || die "PIDE AI requires isabelle_workflow=pide-ai in $PROJECT_DESCRIPTOR."
 require_isabelle2026
 # pide_ai_ready refuses any PIDE AI component from outside the pin, a second
 # Tool_Extensions included. The server serves the core tools without

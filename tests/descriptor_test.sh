@@ -34,7 +34,7 @@ write_descriptor() {
     printf 'build_session=Test\n'
     printf 'session_dir=Test\n'
     printf 'ic2_base_session=HOL\n'
-    printf 'isabelle_version=Isabelle2025-2\n'
+    printf 'isabelle_version=Isabelle2026\n'
     printf '%s\n' "$@"
   } >"$dir/$DESCRIPTOR_FILE_NAME"
 }
@@ -75,6 +75,11 @@ parse_descriptor "$inject/$DESCRIPTOR_FILE_NAME"
 
 bad="$TEST_TMP_DIR/bad"
 mkdir -p "$bad"
+write_descriptor "$bad/workflow" isabelle_workflow=unknown
+expect_reject workflow "$bad/workflow/$DESCRIPTOR_FILE_NAME" "unknown isabelle_workflow"
+write_descriptor "$bad/legacy" isabelle_workflow=ic2-iq
+sed -i s/Isabelle2026/Isabelle2025-2/ "$bad/legacy/$DESCRIPTOR_FILE_NAME"
+expect_reject legacy "$bad/legacy/$DESCRIPTOR_FILE_NAME" "isabelle_workflow requires Isabelle2026"
 write_descriptor "$bad/duplicate" 'build_session=Again'
 expect_reject duplicate "$bad/duplicate/$DESCRIPTOR_FILE_NAME" "duplicate key: build_session"
 write_descriptor "$bad/unknown" 'colour=blue'
@@ -198,7 +203,7 @@ done
 # Layout A/B with a space in the path, resolved by bare invocation from deep
 # inside, and by --project-root from elsewhere.
 spaced="$TEST_TMP_DIR/with space/project one"
-write_descriptor "$spaced"
+write_descriptor "$spaced" isabelle_workflow=ic2-iq
 mkdir -p "$spaced/src/deep"
 (cd "$spaced/src/deep" && resolve_project "" &&
   [[ "$PROJECT_CHECKOUT_ROOT" == "$spaced" ]] &&
@@ -213,7 +218,7 @@ assurance="$TEST_TMP_DIR/assurance"
 mkdir -p "$assurance/X/src/inner"
 {
   printf 'format_version=1\nsource_rel=X\nformal_rel=.\nbuild_session=A\n'
-  printf 'session_dir=A\nic2_base_session=HOL\nisabelle_version=Isabelle2025-2\n'
+  printf 'session_dir=A\nic2_base_session=HOL\nisabelle_version=Isabelle2026\n'
 } >"$assurance/$DESCRIPTOR_FILE_NAME"
 (cd "$assurance/X/src/inner" && resolve_project "" &&
   [[ "$PROJECT_CHECKOUT_ROOT" == "$assurance" ]] &&

@@ -21,7 +21,7 @@ ic2 workers edit theories on disk, so they work only in an ic2 worktree: a
 checkout marked as one when it was created. `start` and `check FILE...`
 refuse while a jEdit that launch_jedit.sh started runs on the checkout.
 
-An Isabelle2026 project proves with PIDE AI instead. There ic2.sh runs only
+In a PIDE AI project, ic2.sh runs only
 name, server status, stop and worktree unmark, to wind down a server started
 before the switch.
 
@@ -70,12 +70,12 @@ fi
 
 require_command openssl
 resolve_project "$requested_root"
-# An Isabelle2026 project proves with PIDE AI. ic2.sh still winds down what an
+# In a PIDE AI project, ic2.sh still winds down what an
 # earlier ic2 workflow left in the checkout: its server and worktree mark.
-if [[ "${PROJECT_CONF[isabelle_version]}" == Isabelle2026 ]]; then
+if uses_pide_ai; then
   case "$1 ${2:-}" in
     "name "|"server status"|"worktree unmark"|stop\ *) ;;
-    *) die "This Isabelle2026 project uses the isabelle-pide-mcp server. ic2 requires Isabelle2025-2.
+    *) die "This project uses the isabelle-pide-mcp server. ic2 requires isabelle_workflow=ic2-iq.
 Here ic2.sh only runs name, server status, stop and worktree unmark, to wind down a server started before the switch." ;;
   esac
 fi
@@ -367,7 +367,7 @@ if [[ "$DRY_RUN" == true ]]; then
   exit 0
 fi
 
-require_isabelle
+require_isabelle2026
 export_ic2_environment
 exec_command=("$ISABELLE_CMD" ic2 "${named_command[@]}")
 cd "$SESSION_DIR"

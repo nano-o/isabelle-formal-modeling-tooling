@@ -1,5 +1,6 @@
 {
   "format": 1,
+  "requires": {"isabelle_version": "Isabelle2026"},
   "component": "isabelle-tooling",
   "kinds": ["code", "theory"],
   "skills": [

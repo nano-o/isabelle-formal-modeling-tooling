@@ -3,9 +3,10 @@
 
 bin/isabelle-tooling is the entry point; it sends `doctor` to doctor.sh and
 everything else here. project_files.py handles managed project files, and
-ToolingSpec selects the manifest for the project's Isabelle release.
+ToolingSpec selects the manifest for the project's workflow.
 """
 import argparse
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -25,10 +26,17 @@ DESCRIPTOR = 'isabelle-tooling.conf'
 REQUIRED_KEYS = ('format_version', 'source_rel', 'formal_rel', 'build_session', 'session_dir',
                  'ic2_base_session', 'isabelle_version')
 OPTIONAL_KEYS = ('tooling_revision', 'ic2_max_heap', 'export_name', 'model_dispatch', 'audit_collection',
-                 'model_kind', 'pide_ai_max_memory')
+                 'model_kind', 'pide_ai_max_memory', 'isabelle_workflow')
 KINDS = ('code', 'theory')
-ISABELLE_VERSIONS = ('Isabelle2025-2', 'Isabelle2026')
+WORKFLOWS = ('ic2-iq', 'pide-ai')
+LEGACY = 'Isabelle2025-2'
+RELEASE = 'Isabelle2026'
 PATH_KEYS = ('source_rel', 'formal_rel', 'session_dir', 'model_dispatch')
+
+
+def workflow(values):
+    # Old descriptors selected the workflow by release.
+    return values.get('isabelle_workflow', 'ic2-iq' if values['isabelle_version'] == LEGACY else 'pide-ai')
 
 
 def parse_descriptor(text, where=DESCRIPTOR):
@@ -44,6 +52,12 @@ def parse_descriptor(text, where=DESCRIPTOR):
         raise Refused(f"{where}: unsupported format_version: {values['format_version']} (expected 1)")
     if values.get('model_kind', 'code') not in KINDS:
         raise Refused(f"{where}: unknown model_kind: {values['model_kind']} (expected {' '.join(KINDS)})")
+    if values['isabelle_version'] not in (LEGACY, RELEASE):
+        raise Refused(f"{where}: unsupported isabelle_version: {values['isabelle_version']}")
+    if workflow(values) not in WORKFLOWS:
+        raise Refused(f"{where}: unknown isabelle_workflow: {workflow(values)}")
+    if values['isabelle_version'] == LEGACY and 'isabelle_workflow' in values:
+        raise Refused(f'{where}: isabelle_workflow requires Isabelle2026')
     for key in PATH_KEYS:
         value = values.get(key)
         if value is None:
@@ -75,7 +89,7 @@ class ToolingSpec:
         return values.get('model_kind')
 
     def manifest_for(self, values):
-        if values.get('isabelle_version') == 'Isabelle2026':
+        if workflow(values) == 'pide-ai':
             return 'extension/project/manifest-pide-ai.json'
         return self.manifest
 
@@ -112,30 +126,25 @@ def skill_revision(spec, project_root):
 
 
 def manifest_skills(spec, revision, values):
-    """The supported kinds (empty before kinds), the releases read, and (name, source, kinds, releases) per
-    skill; kinds None means all.
-
-    In a project, the skills of its release's manifest. Outside one, those of every release REVISION has a
-    manifest for, each with the releases that install it, so the Isabelle2026 skill can be read before a
-    project opts in."""
-    import json
+    """List skills for the selected workflow, or both workflows outside a project."""
     if values:
-        manifests = [(values.get('isabelle_version'), spec.manifest_for(values))]
+        manifests = [(workflow(values), spec.manifest_for(values))]
     else:
-        manifests = [(release, spec.manifest_for({'isabelle_version': release})) for release in ISABELLE_VERSIONS]
-    supported, releases, skills = [], [], {}
-    for release, manifest_path in manifests:
+        manifests = [(name, spec.manifest_for({'isabelle_version': RELEASE, 'isabelle_workflow': name}))
+                     for name in WORKFLOWS]
+    supported, workflows, skills = [], [], {}
+    for name, manifest_path in manifests:
         try:
             manifest = json.loads(spec.runtime.blob(revision, manifest_path))
         except Broken:
-            continue  # a revision from before this release's manifest
-        releases.append(release)
+            continue  # a revision from before this workflow's manifest
+        workflows.append(name)
         supported += [kind for kind in manifest.get('kinds', []) if kind not in supported]
         for skill in manifest.get('skills', []):
-            skills.setdefault(skill['name'], (skill['source'], skill.get('kinds'), []))[2].append(release)
-    if not releases:
+            skills.setdefault(skill['name'], (skill['source'], skill.get('kinds'), []))[2].append(name)
+    if not workflows:
         raise Broken(f'{revision} has no {manifests[0][1]}')
-    return supported, releases, [(name, source, kinds, found) for name, (source, kinds, found) in skills.items()]
+    return supported, workflows, [(name, source, kinds, found) for name, (source, kinds, found) in skills.items()]
 
 
 def description(text):
@@ -152,16 +161,16 @@ def description(text):
 def skills(args, spec):
     revision, where, values = skill_revision(spec, args.project_root)
     kind = values.get('model_kind', 'code') if values else None
-    supported, releases, available = manifest_skills(spec, revision, values)
+    supported, workflows, available = manifest_skills(spec, revision, values)
     if args.skills_action == 'list':
-        # Each skill's kinds, once the revision has kinds; outside a project, a skill only some releases
+        # Each skill's kinds, once the revision has kinds; outside a project, a skill only some workflows
         # install; in a project, the skills its kind leaves out.
         here = kind is not None and kind in supported
         out = f'isabelle-tooling skills at {revision} ({where})' + (f', for a {kind} project' if here else '') + '\n'
         for name, source, kinds, found in available:
             text = spec.runtime.blob(revision, f'{source}/SKILL.md').decode()
             notes = [', '.join(kinds or supported)] if supported else []
-            if len(found) < len(releases):
+            if len(found) < len(workflows):
                 notes.append(' and '.join(found) + ' only')
             if here and kinds and kind not in kinds:
                 notes.append('not installed here')
@@ -189,6 +198,8 @@ def scaffold(revision, args, root):
                    '--session', args.session, '--project-name', args.project_name or root.name,
                    '--formal-rel', args.formal_rel, '--source-rel', args.source_rel, '--max-heap', args.max_heap,
                    '--kind', args.kind, '--isabelle-version', args.isabelle_version]
+        if args.workflow:
+            command.extend(['--workflow', args.workflow])
         result = subprocess.run(command, capture_output=True, text=True)
         if result.returncode:
             raise Broken(result.stderr.strip().removeprefix('ERROR: ') or 'new-project.sh failed')
@@ -222,8 +233,19 @@ def project(args, spec):
             raise Broken('--source goes with sync --link')
         return project_files.sync(root, spec, args.link, args.source)
     if action == 'update':
-        changes = [('isabelle_version', args.isabelle_version)] if args.isabelle_version else ()
-        return project_files.update(root, spec, args.revision, descriptor_changes=changes)
+        revision = spec.runtime.commit(args.revision)
+        changes = []
+        if args.isabelle_version:
+            changes.append(('isabelle_version', args.isabelle_version))
+        if args.workflow:
+            changes.append(('isabelle_workflow', args.workflow))
+        # A rollback must leave a descriptor that the old runtime can parse.
+        template = spec.runtime.blob(revision, 'templates/isabelle-tooling.conf')
+        if not any(line.startswith(b'isabelle_workflow=') for line in template.splitlines()):
+            if args.workflow:
+                raise Refused('That revision selects the workflow by release. Use --isabelle-version instead.')
+            changes.append(('isabelle_workflow', None))
+        return project_files.update(root, spec, revision, descriptor_changes=changes)
     out = project_files.remove(root, spec)
     return out + ('The Isabelle session, and the instruction files outside the managed blocks, stay; '
                   'they belong to the project.\n')
@@ -245,8 +267,8 @@ def parser():
                        'pinned at --revision (default stable)')
     q.add_argument('--session', required=True, help='Isabelle session name; also its directory')
     q.add_argument('--revision', default='stable')
-    q.add_argument('--isabelle-version', choices=ISABELLE_VERSIONS, default=ISABELLE_VERSIONS[0],
-                   help='Select the project workflow (Isabelle2026 enables PIDE AI)')
+    q.add_argument('--isabelle-version', choices=(RELEASE,), default=RELEASE)
+    q.add_argument('--workflow', choices=WORKFLOWS, help='Project workflow (default: pide-ai)')
     q.add_argument('--formal-rel', default='formal', help='formal artifacts, relative to the checkout (formal)')
     q.add_argument('--source-rel', default='.', help='code under study, relative to the checkout (.)')
     q.add_argument('--project-name', help='name used in generated text (default: the checkout directory name)')
@@ -261,8 +283,9 @@ def parser():
     q.add_argument('--allow-dirty', action='store_true', help='with --check: link mode is a note, not a failure')
     q = sub.add_parser('update', parents=[common], help='Pin REV (a commit, or stable) and install its files')
     q.add_argument('revision', metavar='REV')
-    q.add_argument('--isabelle-version', choices=ISABELLE_VERSIONS,
-                   help='Opt in to a different Isabelle release as part of the update')
+    q.add_argument('--isabelle-version', choices=(RELEASE, LEGACY),
+                   help='Migrate to Isabelle2026 or return to a historical revision')
+    q.add_argument('--workflow', choices=WORKFLOWS, help='Switch workflow (default: keep current selection)')
     sub.add_parser('remove', parents=[common], help='Remove the unchanged project files, the inventory and '
                    'the descriptor; the session stays')
     return p

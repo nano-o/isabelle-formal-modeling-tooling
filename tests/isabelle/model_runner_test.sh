@@ -4,16 +4,13 @@ set -euo pipefail
 
 TEST_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 ROOT="$(cd "$TEST_DIR/../.." && pwd -P)"
+# shellcheck source=../../scripts/common.sh disable=SC1091
+source "$ROOT/scripts/common.sh"
+require_isabelle2026
 SCRIPT="$ROOT/scripts/model-runner.sh"
 FIXTURE="$ROOT/tests/fixtures/export-check/clean"
 OUT_DIR="$(mktemp -d "${TMPDIR:-/tmp}/isabelle-model-runner-test.XXXXXX")"
 trap 'rm -rf -- "$OUT_DIR"' EXIT
-if [[ "$(isabelle version)" == Isabelle2026 ]]; then
-  cp -R "$FIXTURE" "$OUT_DIR/fixture"
-  FIXTURE="$OUT_DIR/fixture"
-  sed -i 's/^isabelle_version=.*/isabelle_version=Isabelle2026/' "$FIXTURE/isabelle-tooling.conf"
-fi
-
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
 # Batch: comments echoed, rows suffixed, output installed atomically.
@@ -47,7 +44,7 @@ echo "model_runner_test: resident ok"
 # #ready and reports on standard error.
 rc=0
 ISABELLE_MODEL_RUNNER_MODE=resident ISABELLE_MODEL_RUNNER_INPUT="$OUT_DIR/absent" \
-  isabelle ML_process -l Pure \
+  "$ISABELLE_CMD" ML_process -l Pure \
     -e 'structure Model_Dispatch = struct exception Reject of string fun dispatch (line: string) = line end' \
     -f "$ROOT/model-runner/runner.ML" >"$OUT_DIR/absent.out" 2>"$OUT_DIR/absent.err" || rc=$?
 [[ "$rc" -ne 0 ]] || fail "resident mode ran without its input"

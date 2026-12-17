@@ -168,7 +168,7 @@ temporary file in the destination's own directory, `fsync`ing it and
 renaming it over the destination, so no rename crosses filesystems. The
 order is managed files, then shared entries and blocks, then the
 inventory, then the descriptor last. An update writes the revision and any
-explicitly requested release change, keeping the other keys and comments
+explicitly requested release or workflow change, keeping the other keys and comments
 byte for byte.
 
 If any write fails, the installer stops. It prints the leaf paths it
@@ -223,7 +223,11 @@ name it with `--project-root DIR` from anywhere:
 All of these exit 0 on success, 1 when they refuse or a check finds a
 problem, and 2 on a usage error, a missing prerequisite or a failed write.
 The installable set is read from the manifest at the target revision.
-The descriptor's Isabelle release selects the manifest.
+The descriptor's `isabelle_workflow` selects the manifest. Both manifests
+require `isabelle_version=Isabelle2026`. Without a workflow key, 2026 selects
+PIDE AI and historical 2025-2 pins select ic2. Only an explicit release
+change migrates a 2025-2 project. Rollback to a revision whose template
+predates workflows removes the key.
 
 **`stable` and the validation record.** The `stable` branch moves only by
 fast-forward, and only to a validation record commit: a commit whose parent
@@ -254,25 +258,25 @@ committed.
 **Instruction revision selection.** Inside a project, `skills list` and
 `skills show` read the Git object named by the descriptor's
 `tooling_revision`, as `sync` does, never a newer tool on `PATH`, the working
-tree or a linked skill, and only the skills of the project's Isabelle
-release. Outside a project they read `stable`, report the commit it resolves
-to, and cover every release with a manifest there; `skills list` marks a
-skill that only one release installs. A malformed descriptor or a missing
+tree or a linked skill, and only the skills of the project's selected
+workflow. Outside a project they read `stable`, report the commit it resolves
+to, and cover every workflow with a manifest there; `skills list` marks a
+skill that only one workflow installs. A malformed descriptor or a missing
 pinned object is an error, not a reason to fall back. Reading needs no
 prover, host plugin or network, and does not show that the runtime matches;
 that is doctor's job.
 
 **Manifest.** The manifest at each revision lists the skills, managed
 files, JSON entries and block templates it installs.
-`extension/project/manifest.json` covers the default workflow.
-`extension/project/manifest-pide-ai.json` covers Isabelle2026. The
+`extension/project/manifest.json` covers ic2 and I/Q.
+`extension/project/manifest-pide-ai.json` covers PIDE AI by default. The
 synchronizer reads the manifest from the target revision. The manifests
 list the kinds `["code", "theory"]`, and
 `isabelle-modeling`, `isabelle-differential` and `isabelle-assurance`
 carry `"kinds": ["code"]` (see "Project kinds" above). Both manifests list
 `isabelle-setup` and `isabelle-proving`, the release-independent setup and
-proof guidance, from the same sources; each adds its release's workflow
-skill, `isabelle-ic2-iq` or `isabelle-pide-ai`, which holds that release's
+proof guidance, from the same sources; each adds its own workflow
+skill, `isabelle-ic2-iq` or `isabelle-pide-ai`, which holds that workflow's
 setup steps.
 
 **Project kinds.** The descriptor's optional `model_kind` is `code` or
@@ -286,14 +290,14 @@ directory; `init` without `--kind` renders exactly what it did before
 kinds. A tooling clone from before kinds stops at the descriptor of a
 theory project with `unknown key: model_kind`, before any change.
 
-**Project files for the default workflow.**
+**Project files for ic2 and I/Q.**
 
 - `isabelle-tooling.conf`, whose `tooling_revision` is the pin.
 - `.isabelle-tooling/inventory.json`.
 - `.agents/skills/isabelle-{setup,modeling,proving,ic2-iq,differential,assurance}/`
   in a code project and `.agents/skills/isabelle-{setup,proving,ic2-iq}/` in
   a theory project, each copied whole from `extension/skills/` at the pin,
-  with their Claude aliases. An Isabelle2026 project has
+  with their Claude aliases. A PIDE AI project has
   `isabelle-{setup,pide-ai,proving}/` and, in a code project, the three
   code-only skills.
 - `.claude/agents/ic2-prover.md`, from `extension/agents/ic2-prover.md`.

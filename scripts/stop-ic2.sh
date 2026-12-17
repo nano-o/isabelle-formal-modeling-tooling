@@ -41,7 +41,7 @@ if [[ "$DRY_RUN" == true ]]; then
   exit 0
 fi
 
-require_isabelle
+require_isabelle2026
 export_ic2_environment
 command[0]="$ISABELLE_CMD"
 if ! "$ISABELLE_CMD" ic2 server status -n "$SERVER_NAME" >/dev/null 2>&1; then

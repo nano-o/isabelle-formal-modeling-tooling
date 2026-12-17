@@ -64,7 +64,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 resolve_project "$requested_root"
-require_project_isabelle
+require_isabelle2026
 
 SESSION="${PROJECT_CONF[build_session]}"
 SESSION_PATH="$PROJECT_FORMAL_ROOT/${PROJECT_CONF[session_dir]}"
@@ -79,22 +79,12 @@ Add export_name=SESSION.THEORY:PATH as listed by 'isabelle export -l -d SESSION_
 EXPORT_THEORY="${EXPORT_NAME%%:*}"
 # The check is compiled in the export theory's ML context: the raw ML_process
 # toplevel does not see the tool structures HOL loads (Code_Preproc, Typedef).
-theory_table=Thy_Info
-theory_names=get_names
-span_parser='K Outer_Syntax.parse_spans'
-exit_failure='exit 1'
-if [[ "${PROJECT_CONF[isabelle_version]}" == Isabelle2026 ]]; then
-  theory_table=Build
-  theory_names=all_theories
-  span_parser='Outer_Syntax.parse_spans o Keyword.command_kind'
-  exit_failure='PolyML.exit 1'
-fi
 EVAL_CHECK="structure Export_Check_API = struct
-  val names = $theory_table.$theory_names
-  val get_theory = $theory_table.get_theory
-  val lookup_theory = $theory_table.lookup_theory
-  val parse_spans: Keyword.keywords -> Token.T list -> Command_Span.span list = $span_parser
-  fun fail () = $exit_failure
+  val names = Build.all_theories
+  val get_theory = Build.get_theory
+  val lookup_theory = Build.lookup_theory
+  val parse_spans: Keyword.keywords -> Token.T list -> Command_Span.span list = Outer_Syntax.parse_spans o Keyword.command_kind
+  fun fail () = PolyML.exit 1
 end;
 val _ = Context.setmp_generic_context (SOME (Context.Theory (Export_Check_API.get_theory \"$EXPORT_THEORY\")))
   (ML_Context.eval_file ML_Compiler.flags) (Path.explode \"$CHECK_ML\")"

@@ -2,12 +2,11 @@
 
 ## Components
 
-For the default workflow, the host owns the Isabelle2025-2 installation, the project Git
-worktrees, the agent, Isabelle/jEdit for human review, and this tooling clone
-with its AutoCorrode submodule, I/R Python environment, and built ic2 JAR.
+Both workflows use the host's Isabelle2026 installation. The optional
+`ic2-iq` workflow uses the tooling clone's AutoCorrode submodule, I/R
+Python environment, ic2 JAR and the I/Q plugin in Isabelle/jEdit.
 
-Projects can opt in to Isabelle2026 in their descriptor. The managed agent
-configuration then launches PIDE AI over stdio for that checkout. The launcher
+The default workflow launches PIDE AI over stdio for the checkout. The launcher
 loads the project's session requirements, leaving its theories editable.
 Setup keeps the pinned PIDE AI source and JARs under `.pide-ai/` in the
 tooling clone, registers the component and its `Tool_Extensions` (the
@@ -118,9 +117,8 @@ both hosts and a block in the root instruction files. An inventory in
 `.isabelle-tooling/` records what was installed, so `sync --check` and
 doctor detect drift and partial installs. The code those files call still
 runs from the one tooling clone that `ISABELLE_TOOLING_ROOT` names, which
-must be at the project's pin. Each release has its own manifest: the
-release-independent skills, `isabelle-setup` and `isabelle-proving`, go to
-both, with `isabelle-ic2-iq` for the setup and the ic2 and I/Q workflows
-under Isabelle2025-2 and `isabelle-pide-ai` for the setup and PIDE AI under
-Isabelle2026, which also receives the `isabelle-pide-mcp` server entries
+must be at the project's pin. Each workflow has its own manifest.
+Both install `isabelle-setup` and `isabelle-proving`. The ic2 workflow adds
+`isabelle-ic2-iq`. The default installs `isabelle-pide-ai` and the
+`isabelle-pide-mcp` server entries
 instead of `iq` and no worker profiles.

@@ -19,11 +19,13 @@ build_session=Test
 session_dir=Test
 ic2_base_session=HOL
 ic2_max_heap=2G
-isabelle_version=Isabelle2025-2
+isabelle_version=Isabelle2026
+isabelle_workflow=ic2-iq
 EOF
 # shellcheck disable=SC2034
 PROJECT="$TEST_TMP_DIR/project"
 
+unset ISABELLE_TOOLING_ISABELLE2026
 export PATH="$TEST_TMP_DIR/bin:$PATH"
 export MOCK_ISABELLE_STATE_DIR="$TEST_TMP_DIR/state"
 export MOCK_ISABELLE_LOG="$TEST_TMP_DIR/isabelle.log"

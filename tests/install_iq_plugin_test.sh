@@ -31,7 +31,9 @@ git -C "$autocorrode" commit -qm fixture
 SCRIPT="$TEST_DIR/../scripts/install-iq-plugin.sh"
 jars="$MOCK_ISABELLE_STATE_DIR/isabelle-home-user/jedit/jars"
 
-run_and_capture 0 install "$SCRIPT" --isabelle "$TEST_TMP_DIR/bin/isabelle" --autocorrode "$autocorrode"
+run_and_capture 2 wrong env MOCK_ISABELLE_VERSION=Isabelle2025-2 "$SCRIPT" --autocorrode "$autocorrode"
+assert_output_contains wrong "Expected Isabelle2026"
+run_and_capture 0 install env ISABELLE_HOME=/missing ISABELLE_TOOLING_ISABELLE2026="$TEST_TMP_DIR" "$SCRIPT" --autocorrode "$autocorrode"
 assert_output_contains install "Plugin built and installed successfully!"
 assert_output_contains install "After the steps."
 assert_output_contains install "scripts/launch_jedit.sh"

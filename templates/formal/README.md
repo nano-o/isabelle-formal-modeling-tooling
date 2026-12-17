@@ -5,7 +5,7 @@ developed with the Isabelle formal-modeling tooling:
 
 - tooling repository: @TOOLING_URL@, pinned by `tooling_revision` in the
   checkout's `isabelle-tooling.conf`
-- Isabelle release: `isabelle_version` in the checkout's `isabelle-tooling.conf`
+- Isabelle release and workflow: `isabelle_version` and `isabelle_workflow` in the checkout's `isabelle-tooling.conf`
 
 Run `"$ISABELLE_TOOLING_ROOT/bin/isabelle-tooling" doctor` to check the
 setup; it also names the Isabelle executable of that release. Build the

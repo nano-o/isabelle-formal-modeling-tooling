@@ -2,19 +2,17 @@
 
 Host-side tooling for Isabelle/HOL projects, with a method for those that
 build a bit-precise model of an implementation and prove properties about
-it, and the same infrastructure for theory projects, which have no
-implementation to model. It provides one pinned Isabelle workflow for a
-project checkout: a native [ic2](AutoCorrode/ic2)
-server per Git worktree for headless checking, queries, and I/R proof REPLs;
-the Isabelle/jEdit launcher with the I/Q agent plugin for interactive work; a
-setup checker; and the scripts that build the pieces. It targets Linux hosts
-only (GNU userland, bash 4 or later, the official Linux Isabelle
+it, and the same infrastructure for theory projects. Both workflows use
+Isabelle2026. PIDE AI is the default and gives an agent a live proof session
+over MCP. Choose `ic2-iq` for headless [ic2](AutoCorrode/ic2) workers in
+separate worktrees, interactive jEdit with I/Q, and I/R proof REPLs.
+The tooling targets Linux hosts only (GNU userland, bash 4 or later, the official Linux Isabelle
 distribution).
 
 This is a **tooling clone**: keep it outside every project checkout, at a
 path of your choosing. Everything it builds — the I/R Python environment and
 the ic2 JAR — stays inside the clone. It writes nothing under `$HOME` on its
-own; the three persistent steps that do are Isabelle's, jEdit's, and I/Q's
+own; the persistent steps that do are Isabelle's, jEdit's, and I/Q's
 conventions, each shown below with its effect and undo.
 
 ```text
@@ -39,12 +37,11 @@ docs/                  architecture; standing notes on isolation and security
 
 ## Prerequisites
 
-- **Isabelle2025-2**, installed by you where you choose, with its `bin/` on
-  `PATH` or named by `ISABELLE_TOOLING_ISABELLE`. The tooling never downloads
-  Isabelle; `doctor` names the expected release and
-  <https://isabelle.in.tum.de> when it is missing. This is the default
-  release for ic2 and I/Q. See the Isabelle2026 workflow below for PIDE AI.
-- Git, Python 3.10 or newer, Make, OpenSSL; ShellCheck when changing the
+- **Isabelle2026**, installed by you. Set `ISABELLE_TOOLING_ISABELLE2026`
+  to the installation directory or executable. Otherwise the scripts try
+  `isabelle` on PATH, then `ISABELLE_TOOLING_ISABELLE`. Use the 2026 binary
+  for direct commands too. Download it from <https://isabelle.in.tum.de>.
+- Git, Python 3.11 or newer, Make, OpenSSL; ShellCheck when changing the
   scripts; TeX Live only for a project's PDF document build.
 - systemd with a user session, for the ic2 prover's memory bound (optional;
   without it ic2 servers start unbounded and `doctor` says so) and for the
@@ -56,6 +53,15 @@ docs/                  architecture; standing notes on isolation and security
 ```bash
 git clone --recurse-submodules https://github.com/<you>/isabelle-formal-modeling-tooling
 cd isabelle-formal-modeling-tooling
+export ISABELLE_TOOLING_ROOT="$PWD"
+export ISABELLE_TOOLING_ISABELLE2026=/path/to/Isabelle2026
+scripts/setup-pide-ai.sh       # default workflow, with jEdit closed
+```
+
+For `ic2-iq`, run the following from the clone. Both workflows can be
+installed in the same Isabelle2026 home. A project uses one at a time.
+
+```bash
 scripts/setup-ir-venv.sh        # .venv/ inside the clone
 scripts/build-ic2.sh            # see below; the one ic2 step under $HOME
 scripts/install-iq-plugin.sh    # for the jEdit workflow only; jEdit must be closed
@@ -86,17 +92,7 @@ the path for the launcher, the bridge and doctor alike), so agents never read
 the token and need no permission for it. When the two disagree, every I/Q
 call fails with "I/Q did not accept the token".
 
-## Opt in to Isabelle2026 and PIDE AI
-
-Install the official [Isabelle2026 Linux distribution](https://isabelle.in.tum.de/)
-alongside any existing Isabelle installation. From a tooling clone at a
-revision that includes PIDE AI, run:
-
-```bash
-export ISABELLE_TOOLING_ROOT=/path/to/isabelle-formal-modeling-tooling
-export ISABELLE_TOOLING_ISABELLE2026=/path/to/Isabelle2026
-"$ISABELLE_TOOLING_ROOT/scripts/setup-pide-ai.sh"
-```
+## PIDE AI setup
 
 Setup fetches the pinned PIDE AI commit into `.pide-ai/` inside the tooling
 clone, registers it in the Isabelle2026 user home, and compiles the component.
@@ -130,23 +126,46 @@ added meanwhile: run setup while no such jEdit runs (setup warns otherwise),
 and start jEdit afterwards. The option is PIDE AI's own, so jEdit is not
 otherwise affected, and it applies to every PIDE AI server of that user home.
 
-In a project checkout, use a tooling revision that contains the PIDE AI
-workflow. Replace `REV` with that revision and run:
+## Choose or change a workflow
+
+New projects use `pide-ai` unless you pass `--workflow ic2-iq` to `init`.
+A missing `isabelle_workflow` in an existing Isabelle2026 descriptor also
+means PIDE AI. A plain `update REV` preserves that choice. To switch, stop
+the project's server, close its editor, and run one of these commands in
+the project after setting up the chosen workflow.
 
 ```bash
-"$ISABELLE_TOOLING_ROOT/bin/isabelle-tooling" init --revision REV --session MyProject --kind theory --isabelle-version Isabelle2026
+"$ISABELLE_TOOLING_ROOT/bin/isabelle-tooling" update stable --workflow ic2-iq
+"$ISABELLE_TOOLING_ROOT/bin/isabelle-tooling" update stable --workflow pide-ai
 ```
 
-For an existing project, first build its theories with Isabelle2026 and
-resolve any release-specific proof changes. Then run
-`isabelle-tooling update REV --isabelle-version Isabelle2026` using the
-same CLI. Review the changes to managed files and the descriptor, and update
-any project-owned instructions that name the previous release. To switch
-back, use `update PREVIOUS_REV --isabelle-version Isabelle2025-2` and restore
-any release-specific theory edits through Git. Run `doctor` before starting
-Codex or Claude Code from the project checkout. After the switch, `ic2.sh`
-runs only `name`, `server status`, `stop` and `worktree unmark`, to wind down
-a server started before it.
+Review the managed files and descriptor, run `doctor` and restart the host.
+In PIDE AI projects `ic2.sh` allows only `name`, `server status`, `stop`
+and `worktree unmark` to finish winding down the old workflow.
+
+### Moving from Isabelle2025-2
+
+An old project can stay on its original tooling commit in a separate clone.
+Before replacing an older AutoCorrode checkout, stop its servers and remove
+its ic2 registration with the **old** executable and `components -x`, or
+keep that registration pointed at the old clone. The new ic2 sources are
+incompatible with Isabelle2025-2. Keep the two releases' JARs separate.
+
+Build a copy of the project with Isabelle2026 and resolve proof changes
+before updating it. A plain update to this revision refuses a 2025-2
+descriptor. To keep ic2 and I/Q, use the following command. Choose
+`--workflow pide-ai` for the default workflow.
+
+```bash
+"$ISABELLE_TOOLING_ROOT/bin/isabelle-tooling" update stable --isabelle-version Isabelle2026 --workflow ic2-iq
+```
+
+Review project-owned instructions and rebuild the session. To roll back,
+run `update PREVIOUS_REV --isabelle-version Isabelle2025-2` with the new
+CLI. It drops the workflow key for that older revision. Restore proof edits
+from Git and use the matching historical runtime and component registration.
+
+## The PIDE AI server
 
 The managed `isabelle-pide-mcp` server runs over stdio. It loads the project's
 session requirements, keeps project theories editable, and writes escaped
@@ -211,14 +230,13 @@ protocol specification or mathematics, add `--kind theory` to `init` (see
 `init` writes the descriptor `isabelle-tooling.conf` pinned at `stable`, an
 empty session under `formal/`, and the project files: the skills of the
 project's kind under `.agents/skills/` (Claude Code sees them through
-`.claude/skills/`), the `ic2-prover` worker profiles in `.claude/agents/`
-and `.codex/agents/`, the `iq` MCP server in `.mcp.json` and in a managed
-block of `.codex/config.toml`, and a short block in the root `AGENTS.md`
-(with `CLAUDE.md` pointing at it) that sends agents to `formal/AGENTS.md`
-and the skills. Nothing in them names a machine path.
+`.claude/skills/`), a block in the root `AGENTS.md`, and the selected MCP
+server in `.mcp.json` and `.codex/config.toml`. The default server is
+`isabelle-pide-mcp`. The ic2 workflow installs `iq` and the `ic2-prover`
+worker profiles for Claude Code and Codex.
 
-Then trust the project in Codex CLI, or approve the `iq` server at the first
-Claude Code start, start a session and ask the agent to finish the setup:
+Trust the project in Codex CLI or approve its MCP server in Claude Code,
+then start a session and ask the agent to finish the setup:
 the `isabelle-setup` skill walks through what is left and runs `isabelle-tooling
 doctor`. The steps only you can do are the ones under "Setting up the tooling
 clone" that write under your home directory, and removing an installed
@@ -255,12 +273,12 @@ already there. The contracts behind all of this are in
 A project is one of two kinds, recorded in its descriptor:
 
 - `code`, the default, models an implementation. It gets every skill of its
-  release, a session whose entry theory imports `HOL-Library.Word`, and a
+  workflow, a session whose entry theory imports `HOL-Library.Word`, and a
   conventions block in `formal/AGENTS.md` for the code-level model.
 - `theory`, from `init --kind theory`, is for Isabelle theories with no
   implementation to model. It gets only the setup, proving and workflow
-  skills (`isabelle-setup`, `isabelle-proving`, and `isabelle-ic2-iq` or,
-  under Isabelle2026, `isabelle-pide-ai`), the same worker
+  skills (`isabelle-setup`, `isabelle-proving`, and `isabelle-ic2-iq` or
+  `isabelle-pide-ai`), the same worker
   profiles and MCP server as a code project, a blank session that
   imports `Main` (its `ROOT` still makes `HOL-Library` importable), and a
   `formal/AGENTS.md` without conventions. The project supplies its own
@@ -316,18 +334,13 @@ only what its inventory records.
 
 ## The extension directory
 
-`extension/` holds what projects receive: the `skills/` tree
-(`isabelle-setup` for binding a project and checking the setup in either
-release, `isabelle-proving` for developing proofs and specifications in
-either release, `isabelle-ic2-iq` for the setup and the two theory-editing
-workflows of Isabelle2025-2 and delegation to the proof worker,
-`isabelle-modeling` for the code-level model standard and its conventions
-interview, `isabelle-differential` for testing an exported model against
-its implementation, `isabelle-assurance` for stating what the work
-establishes; a theory project receives only the first three, as the
-manifest's `kinds` lists say; an Isabelle2026 project receives
-`isabelle-pide-ai`, for its setup steps and the PIDE AI workflow, in place
-of `isabelle-ic2-iq`, from `manifest-pide-ai.json`); the
+The manifests in `extension/project/` select the project files.
+`manifest-pide-ai.json` installs `isabelle-pide-ai` and
+`manifest.json` installs `isabelle-ic2-iq`. Both include `isabelle-setup`
+and `isabelle-proving`. Code projects also receive `isabelle-modeling`,
+`isabelle-differential` and `isabelle-assurance`.
+
+The ic2 workflow includes the
 worker profiles `agents/ic2-prover.md` (Claude Code) and
 `agents/ic2_prover.toml` (Codex CLI), both rendered from
 `agents/ic2-prover.instructions.md` by `scripts/render-agents.sh` (`make
@@ -369,7 +382,8 @@ build_session=MyProject
 session_dir=MyProject     # relative to formal_rel
 ic2_base_session=HOL      # the logic ic2 starts from: never the project session
 ic2_max_heap=12G          # prover memory bound; optional
-isabelle_version=Isabelle2025-2
+isabelle_version=Isabelle2026
+isabelle_workflow=pide-ai # or ic2-iq
 pide_ai_max_memory=12G    # Isabelle2026: PIDE AI server memory cap; optional, 8G by default
 model_kind=theory         # optional: a theory project; absent means code
 ```
@@ -529,7 +543,7 @@ from `CLAUDE_CONFIG_DIR` and `CODEX_HOME` when set, where an Isabelle plugin
 or its marketplace, a user-level `iq` MCP server or a user-level
 `ic2-prover` profile fails; exactly one ic2 component, registered from this
 clone, with its JAR built; systemd user scopes; the I/Q plugin stamp and
-token; and the I/R environment against the lock file. For an Isabelle2026
+token; and the I/R environment against the lock file. For a PIDE AI
 project, doctor checks the PIDE AI component, its `Tool_Extensions` and their
 JARs instead of the AutoCorrode submodule, the ic2 component, systemd user scopes, the I/Q plugin
 and token, and the I/R environment, and then the preference that makes

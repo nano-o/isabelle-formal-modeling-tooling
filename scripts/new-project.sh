@@ -12,7 +12,8 @@ SESSION=""
 PROJECT_NAME=""
 MAX_HEAP="12G"
 KIND="code"
-ISABELLE_VERSION="Isabelle2025-2"
+ISABELLE_VERSION="Isabelle2026"
+ISABELLE_WORKFLOW="pide-ai"
 TOOLING_URL="${ISABELLE_TOOLING_URL:-https://github.com/nano-o/isabelle-formal-modeling-tooling}"
 
 usage() {
@@ -36,7 +37,8 @@ Options:
   --max-heap SIZE     ic2 prover memory bound (default: 12G)
   --kind KIND         code (default) or theory: a project with no implementation
   -h, --help          Show this help
-  --isabelle-version VERSION  Isabelle2025-2 (default) or Isabelle2026 (PIDE AI)
+  --isabelle-version VERSION  Isabelle2026
+  --workflow NAME          pide-ai (default) or ic2-iq
 
 Renders into DIR:
   isabelle-tooling.conf
@@ -56,6 +58,7 @@ while [[ $# -gt 0 ]]; do
     --project-name) require_value "$1" "${2:-}"; PROJECT_NAME="$2"; shift 2 ;;
     --max-heap) require_value "$1" "${2:-}"; MAX_HEAP="$2"; shift 2 ;;
     --kind) require_value "$1" "${2:-}"; KIND="$2"; shift 2 ;;
+    --workflow) require_value "$1" "${2:-}"; ISABELLE_WORKFLOW="$2"; shift 2 ;;
     --isabelle-version) require_value "$1" "${2:-}"; ISABELLE_VERSION="$2"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) die "unknown option: $1" ;;
@@ -80,8 +83,12 @@ descriptor_kind_known "$KIND" || die "--kind must be one of: ${DESCRIPTOR_KINDS[
 git -C "$TOOLING_ROOT" cat-file -e "$REVISION^{commit}" 2>/dev/null ||
   die "$REVISION is not a commit in $TOOLING_ROOT"
 case "$ISABELLE_VERSION" in
-  Isabelle2025-2|Isabelle2026) ;;
+  Isabelle2026) ;;
   *) die "unsupported Isabelle release: $ISABELLE_VERSION" ;;
+esac
+case "$ISABELLE_WORKFLOW" in
+  pide-ai|ic2-iq) ;;
+  *) die "unsupported workflow: $ISABELLE_WORKFLOW" ;;
 esac
 case "$KIND" in
   code) templates="" ;;
@@ -105,6 +112,7 @@ render() {
     -e "s|@SESSION@|$SESSION|g" \
     -e "s|@PROJECT_NAME@|$PROJECT_NAME|g" \
     -e "s|@MAX_HEAP@|$MAX_HEAP|g" \
+    -e "s|@ISABELLE_WORKFLOW@|$ISABELLE_WORKFLOW|g" \
     -e "s|@ISABELLE_VERSION@|$ISABELLE_VERSION|g" \
     -e "s|@TOOLING_REVISION@|$REVISION|g" "$target.template" >"$target"
   rm -f -- "$target.template"
@@ -121,3 +129,5 @@ render "${templates}formal/Session.thy" "$formal/$SESSION/$SESSION.thy"
 
 # The generated descriptor must parse; fail here rather than later.
 parse_descriptor "$STAGE/$DESCRIPTOR_FILE_NAME"
+[[ "${PROJECT_CONF[isabelle_workflow]-pide-ai}" == "$ISABELLE_WORKFLOW" ]] ||
+  die "this revision does not support --workflow $ISABELLE_WORKFLOW"

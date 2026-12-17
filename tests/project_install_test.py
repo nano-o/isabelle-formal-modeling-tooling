@@ -120,6 +120,15 @@ class ToolingTests(unittest.TestCase):
         cls.git_in(cls.runtime, 'commit', '-qm', 'scratch runtime')
         cls.rev1 = cls.git_in(cls.runtime, 'rev-parse', 'HEAD').strip()
         cls.git_in(cls.runtime, 'branch', 'stable')
+        cls.git_in(cls.runtime, 'checkout', '-q', '-b', 'legacy')
+        for rel in ('extension/project/manifest.json', 'extension/project/manifest-pide-ai.json',
+                    'templates/isabelle-tooling.conf', 'templates/theory/isabelle-tooling.conf'):
+            path = cls.runtime / rel
+            path.write_text(''.join(line for line in path.read_text().splitlines(True)
+                                    if 'isabelle_workflow=' not in line and '"requires"' not in line))
+        cls.git_in(cls.runtime, 'commit', '-qam', 'before workflows')
+        cls.legacy = cls.git_in(cls.runtime, 'rev-parse', 'HEAD').strip()
+        cls.git_in(cls.runtime, 'checkout', '-q', 'main')
         cls.git_in(cls.runtime, 'checkout', '-q', '-b', 'next')
         reference = cls.runtime / 'extension/skills/isabelle-proving/references/next-only.md'
         reference.parent.mkdir(parents=True)
@@ -232,7 +241,7 @@ class ToolingTests(unittest.TestCase):
     # --- init ---------------------------------------------------------------------------
 
     def test_init_installs_the_complete_integration_at_stable(self):
-        out = self.it('init', '--session', 'Demo').out
+        out = self.it('init', '--workflow', 'ic2-iq', '--session', 'Demo').out
         self.assertIn(f'isabelle-tooling {self.rev1} is installed (copy mode)', out)
         changed = out.split('Changed:\n')[1].split('Review them')[0].split()
         self.assertEqual(changed[-2:], ['.isabelle-tooling/inventory.json', 'isabelle-tooling.conf'])
@@ -274,7 +283,7 @@ class ToolingTests(unittest.TestCase):
                                             '.isabelle-tooling/inventory.json')]:
             self.assertNotIn(str(self.base), text)  # no machine paths in committed files
         self.assertEqual(self.git('diff', '--cached', '--name-only'), '')  # the installer stages nothing
-        self.assertIn('already exists', self.it('init', '--session', 'Demo', code=1).err)
+        self.assertIn('already exists', self.it('init', '--workflow', 'ic2-iq', '--session', 'Demo', code=1).err)
         self.commit_all()
         self.assertIn('Nothing changed', self.it('sync').out)
         self.assertEqual(self.git('status', '--porcelain'), '')
@@ -283,7 +292,7 @@ class ToolingTests(unittest.TestCase):
         (self.project / 'X').mkdir()
         (self.project / 'X/code.c').write_text('int x;\n')
         self.commit_all()
-        self.it('init', '--session', 'Model', '--formal-rel', '.', '--source-rel', 'X', '--project-name', 'The X')
+        self.it('init', '--workflow', 'ic2-iq', '--session', 'Model', '--formal-rel', '.', '--source-rel', 'X', '--project-name', 'The X')
         agents = self.read('AGENTS.md')
         self.assertTrue(agents.startswith('# Agent instructions for the formal model of The X'))
         self.assertIn('<!-- BEGIN isabelle-tooling -->', agents)
@@ -292,12 +301,12 @@ class ToolingTests(unittest.TestCase):
         self.check()
 
     def test_init_rejects_bad_options_and_existing_session_files(self):
-        self.assertIn('session name', self.it('init', '--session', 'bad name', code=2).err)
-        self.assertIn("'..' component", self.it('init', '--session', 'Ok', '--formal-rel', '../up', code=2).err)
+        self.assertIn('session name', self.it('init', '--workflow', 'ic2-iq', '--session', 'bad name', code=2).err)
+        self.assertIn("'..' component", self.it('init', '--workflow', 'ic2-iq', '--session', 'Ok', '--formal-rel', '../up', code=2).err)
         (self.project / 'formal').mkdir()
         (self.project / 'formal/ROOTS').write_text('Mine\n')
         self.commit_all()
-        self.assertIn('collision: formal/ROOTS exists', self.it('init', '--session', 'Ok', code=1).err)
+        self.assertIn('collision: formal/ROOTS exists', self.it('init', '--workflow', 'ic2-iq', '--session', 'Ok', code=1).err)
         self.assertFalse((self.project / 'isabelle-tooling.conf').exists())
 
     # --- the command interface ------------------------------------------------------------
@@ -312,11 +321,11 @@ class ToolingTests(unittest.TestCase):
         self.assertIn('isabelle-setup [code, theory]: ', listed[1])
         self.assertIn('isabelle-modeling [code]: ', listed[2])
         self.assertIn('isabelle-proving [code, theory]: ', listed[3])
-        self.assertIn('isabelle-ic2-iq [code, theory; Isabelle2025-2 only]: ', listed[4])
-        self.assertIn('isabelle-pide-ai [code, theory; Isabelle2026 only]: ', listed[-1])
+        self.assertIn('isabelle-ic2-iq [code, theory; ic2-iq only]: ', listed[4])
+        self.assertIn('isabelle-pide-ai [code, theory; pide-ai only]: ', listed[-1])
         self.assertEqual(self.it('skills', 'show', 'isabelle-pide-ai', cwd=self.work).stdout,
                          self.blob(self.rev1, 'extension/skills/isabelle-pide-ai/SKILL.md'))
-        self.it('init', '--session', 'Demo', '--revision', 'next')
+        self.it('init', '--workflow', 'ic2-iq', '--session', 'Demo', '--revision', 'next')
         # The runtime's HEAD and working tree differ from the pin; neither matters.
         (self.runtime / 'extension/skills/isabelle-setup/SKILL.md').write_text('uncommitted edit\n')
         shown = self.it('skills', 'show', 'isabelle-setup', cwd=self.project / 'formal')
@@ -331,7 +340,7 @@ class ToolingTests(unittest.TestCase):
         old = self.work / 'old'
         old.mkdir()
         self.git('init', '-q', cwd=old)
-        self.it('init', '--session', 'Old', '--revision', 'before-kinds', cwd=old)
+        self.it('init', '--workflow', 'ic2-iq', '--session', 'Old', '--revision', 'before-kinds', cwd=old)
         listed = self.it('skills', 'list', cwd=old).out.splitlines()
         self.assertTrue(listed[0].endswith('isabelle-tooling.conf)'), listed[0])
         self.assertEqual([line.split(':')[0] for line in listed[1:]], list(SKILLS))
@@ -349,7 +358,8 @@ class ToolingTests(unittest.TestCase):
         self.assertIn('isabelle-tooling.conf:1: carriage return', self.it('skills', 'list', code=1).err)
         descriptor = self.blob(self.rev1, 'templates/isabelle-tooling.conf').decode()
         for key, value in dict(SOURCE_REL='.', FORMAL_REL='formal', SESSION='Demo', MAX_HEAP='2G',
-                               ISABELLE_VERSION='Isabelle2025-2', TOOLING_REVISION='0' * 40).items():
+                               ISABELLE_VERSION='Isabelle2026', ISABELLE_WORKFLOW='ic2-iq',
+                               TOOLING_REVISION='0' * 40).items():
             descriptor = descriptor.replace(f'@{key}@', value)
         (self.project / 'isabelle-tooling.conf').write_text(descriptor)
         self.assertIn('is missing from', self.it('skills', 'show', 'isabelle-setup', code=2).err)
@@ -360,7 +370,7 @@ class ToolingTests(unittest.TestCase):
         elsewhere = self.work / 'elsewhere'
         elsewhere.mkdir()
         root = str(self.project)
-        self.it('init', '--session', 'Demo', '--project-root', root, cwd=elsewhere)
+        self.it('init', '--workflow', 'ic2-iq', '--session', 'Demo', '--project-root', root, cwd=elsewhere)
         self.assertIn('[mcp_servers.iq]', self.read('.codex/config.toml'))
         self.assertEqual(os.listdir(elsewhere), [])
         self.commit_all()
@@ -371,8 +381,8 @@ class ToolingTests(unittest.TestCase):
 
     # --- shared files ------------------------------------------------------------------------
 
-    def test_isabelle2026_opt_in_and_rollback_preserve_project_files(self):
-        self.it('init', '--session', 'Demo', '--kind', 'theory', '--isabelle-version', 'Isabelle2026')
+    def test_default_pide_and_workflow_switch_preserve_project_files(self):
+        self.it('init', '--session', 'Demo', '--kind', 'theory')
         self.assertIn('isabelle_version=Isabelle2026\n', self.read('isabelle-tooling.conf'))
         self.assertEqual(set(json.loads(self.read('.mcp.json'))['mcpServers']), {'isabelle-pide-mcp'})
         self.assertEqual(set(tomllib.loads(self.read('.codex/config.toml'))['mcp_servers']), {'isabelle-pide-mcp'})
@@ -389,12 +399,12 @@ class ToolingTests(unittest.TestCase):
         self.assertNotIn('ic2 component', report)
         self.assertIn('does not set pide_ai_unicode_symbols_disk = false, so the PIDE AI launcher refuses', report)
         self.commit_all()
-        self.it('update', 'stable', '--isabelle-version', 'Isabelle2025-2')
+        self.it('update', 'stable', '--workflow', 'ic2-iq')
         self.assertEqual(set(json.loads(self.read('.mcp.json'))['mcpServers']), {'iq'})
         self.assertEqual(self.skill_dirs(), (THEORY_SKILLS, THEORY_SKILLS))
         self.assertEqual(self.read('formal/Demo/Demo.thy'), original_theory)
         self.commit_all()
-        self.it('update', 'stable', '--isabelle-version', 'Isabelle2026')
+        self.it('update', 'stable', '--workflow', 'pide-ai')
         self.check()
         self.commit_all()
         self.it('remove')
@@ -413,7 +423,8 @@ class ToolingTests(unittest.TestCase):
                  tuple(sorted({*PIDE_AI_THEORY_SKILLS, *CODE_ONLY})))):
             with self.subTest(release=release, kind=kind):
                 self.fresh_project(f'{release}-{kind}')
-                self.it('init', '--session', 'Demo', '--kind', kind, '--isabelle-version', release,
+                name = 'ic2-iq' if release == 'Isabelle2025-2' else 'pide-ai'
+                self.it('init', '--session', 'Demo', '--kind', kind, '--workflow', name,
                         '--revision', 'before-split')
                 self.assertEqual(self.skill_dirs(), (before, before))
                 self.assertEqual('start with `isabelle-setup`' in self.read('AGENTS.md'), release == 'Isabelle2025-2')
@@ -432,8 +443,29 @@ class ToolingTests(unittest.TestCase):
                 self.assertIn('start with `isabelle-setup`', self.read('AGENTS.md'))
                 self.check()
 
+    def test_legacy_release_requires_explicit_migration_and_supports_rollback(self):
+        self.it('init', '--session', 'Demo', '--workflow', 'ic2-iq')
+        descriptor = self.project / 'isabelle-tooling.conf'
+        old = descriptor.read_text().replace('Isabelle2026', 'Isabelle2025-2').replace(
+            'isabelle_workflow=ic2-iq\n', '')
+        descriptor.write_text(old)
+        self.commit_all()
+        before = self.state()
+        self.assertIn('requires isabelle_version=Isabelle2026', self.it('update', 'stable', code=1).err)
+        self.assertEqual(before, self.state())
+        self.it('update', 'stable', '--isabelle-version', 'Isabelle2026', '--workflow', 'ic2-iq')
+        self.check()
+        self.assertEqual(self.skill_dirs(), (tuple(sorted(SKILLS)), tuple(sorted(SKILLS))))
+        self.commit_all()
+        self.it('update', 'legacy', '--isabelle-version', 'Isabelle2025-2')
+        self.assertEqual(descriptor.read_text(), old.replace(self.rev1, self.legacy))
+        self.commit_all()
+        self.it('update', 'stable', '--isabelle-version', 'Isabelle2026')
+        self.check()
+        self.assertIn('isabelle-pide-ai', self.skill_dirs()[0])
+
     def test_pide_ai_max_memory_is_a_descriptor_key(self):
-        self.it('init', '--session', 'Demo', '--kind', 'theory', '--isabelle-version', 'Isabelle2026')
+        self.it('init', '--session', 'Demo', '--kind', 'theory')
         descriptor = self.project / 'isabelle-tooling.conf'
         descriptor.write_text(descriptor.read_text() + 'pide_ai_max_memory=8GB\n')
         self.check()
@@ -447,7 +479,7 @@ class ToolingTests(unittest.TestCase):
 
     def test_doctor_notes_a_pide_ai_tool_filter(self):
         # A filter in the preferences hides tools whatever setup registered; the defaults filter nothing.
-        self.it('init', '--session', 'Demo', '--kind', 'theory', '--isabelle-version', 'Isabelle2026')
+        self.it('init', '--session', 'Demo', '--kind', 'theory')
         preferences = self.base / 'mock/isabelle-home-user/etc/preferences'
         preferences.parent.mkdir(parents=True, exist_ok=True)
         preferences.write_text('pide_ai_tools_include = "*"\npide_ai_tools_exclude = ""\n'
@@ -465,7 +497,7 @@ class ToolingTests(unittest.TestCase):
         codex = 'model = "x"   # keep this comment and spacing\n\n[mcp_servers.other]\ncommand = "o"\n'
         (self.project / '.codex/config.toml').write_text(codex)
         self.commit_all()
-        self.it('init', '--session', 'Demo')
+        self.it('init', '--workflow', 'ic2-iq', '--session', 'Demo')
         merged = json.loads(self.read('.mcp.json'))
         self.assertEqual(list(merged['mcpServers']), ['other', 'iq'])
         self.assertEqual(merged['extra'], [1, 2])
@@ -488,14 +520,14 @@ class ToolingTests(unittest.TestCase):
         (self.project / '.codex/config.toml').write_text('[mcp_servers.iq]\ncommand = "mine"\n')
         self.commit_all()
         self.assertIn('defines [mcp_servers.iq] outside the isabelle-tooling block',
-                      self.it('init', '--session', 'Demo', code=1).err)
+                      self.it('init', '--workflow', 'ic2-iq', '--session', 'Demo', code=1).err)
         (self.project / '.codex/config.toml').unlink()
         (self.project / '.mcp.json').write_text('{"mcpServers": {"iq": {"command": "mine"}}}\n')
         self.commit_all()
-        self.assertIn('collision: .mcp.json /mcpServers/iq', self.it('init', '--session', 'Demo', code=1).err)
+        self.assertIn('collision: .mcp.json /mcpServers/iq', self.it('init', '--workflow', 'ic2-iq', '--session', 'Demo', code=1).err)
 
     def test_edited_owned_entries_refuse(self):
-        self.it('init', '--session', 'Demo')
+        self.it('init', '--workflow', 'ic2-iq', '--session', 'Demo')
         self.commit_all()
         data = json.loads(self.read('.mcp.json'))
         data['mcpServers']['iq']['args'] = ['--changed']
@@ -515,13 +547,13 @@ class ToolingTests(unittest.TestCase):
         (self.project / '.claude/agents/ic2-prover.md').write_text('our own worker\n')
         self.commit_all()
         before = self.state()
-        err = self.it('init', '--session', 'Demo', code=1).err
+        err = self.it('init', '--workflow', 'ic2-iq', '--session', 'Demo', code=1).err
         self.assertIn('nothing was changed', err)
         self.assertIn('collision: .agents/skills/isabelle-setup exists and is not managed by isabelle-tooling', err)
         self.assertIn('collision: .claude/agents/ic2-prover.md exists and is not managed by isabelle-tooling', err)
         self.assertEqual(self.state(), before)
         self.git('rm', '-rq', '.agents', '.claude')
-        self.it('init', '--session', 'Demo')
+        self.it('init', '--workflow', 'ic2-iq', '--session', 'Demo')
         self.commit_all()
         # An edited skill file: sync refuses, and check reports it.
         skill.write_text(skill.read_text() + 'edited\n')
@@ -550,7 +582,7 @@ class ToolingTests(unittest.TestCase):
         (self.project / 'AGENTS.md').write_text('# Project\n\nOur rules.\n')
         (self.project / 'CLAUDE.md').write_text('Claude-only notes.\n')
         self.commit_all()
-        self.it('init', '--session', 'Demo')
+        self.it('init', '--workflow', 'ic2-iq', '--session', 'Demo')
         agents, claude = self.read('AGENTS.md'), self.read('CLAUDE.md')
         self.assertTrue(agents.startswith('# Project\n\nOur rules.\n\n<!-- BEGIN isabelle-tooling -->\n'), agents)
         self.assertTrue(claude.startswith('Claude-only notes.\n\n<!-- BEGIN isabelle-tooling -->\n'), claude)
@@ -569,7 +601,7 @@ class ToolingTests(unittest.TestCase):
         self.fresh_project('claude-only')
         (self.project / 'CLAUDE.md').write_text('only Claude\n')
         self.commit_all()
-        self.it('init', '--session', 'Demo')
+        self.it('init', '--workflow', 'ic2-iq', '--session', 'Demo')
         self.assertTrue(self.read('CLAUDE.md').startswith('only Claude\n\n<!-- BEGIN isabelle-tooling -->\n'))
         self.assertTrue(self.read('AGENTS.md').startswith('<!-- BEGIN isabelle-tooling -->\n'))
         self.assertFalse(os.path.islink(self.project / 'AGENTS.md'))
@@ -578,7 +610,7 @@ class ToolingTests(unittest.TestCase):
         self.fresh_project('agents-only')
         (self.project / 'AGENTS.md').write_text('rules\n')
         self.commit_all()
-        self.it('init', '--session', 'Demo')
+        self.it('init', '--workflow', 'ic2-iq', '--session', 'Demo')
         self.assertEqual(os.readlink(self.project / 'CLAUDE.md'), 'AGENTS.md')
         self.check()
         err = self.it('remove', code=1).err  # the new files are not staged yet
@@ -599,7 +631,7 @@ class ToolingTests(unittest.TestCase):
         settings.write_text(original)
         self.commit_all()
         # The element joins the project's own array, and the file is executable.
-        self.it('init', '--session', 'Demo', '--revision', 'extras')
+        self.it('init', '--workflow', 'ic2-iq', '--session', 'Demo', '--revision', 'extras')
         data = json.loads(settings.read_text())
         self.assertEqual(data['hooks']['SessionStart'], ours['hooks']['SessionStart'] + [mine])
         self.assertEqual(data['model'], 'x')
@@ -637,9 +669,9 @@ class ToolingTests(unittest.TestCase):
         settings.write_text(json.dumps({'hooks': {'SessionStart': [mine]}}))
         self.commit_all()
         self.assertIn('collision: .claude/settings.json /hooks/SessionStart already has an entry not managed by',
-                      self.it('init', '--session', 'Demo', '--revision', 'extras', code=1).err)
+                      self.it('init', '--workflow', 'ic2-iq', '--session', 'Demo', '--revision', 'extras', code=1).err)
         self.git('rm', '-q', '.claude/settings.json')
-        self.it('init', '--session', 'Demo', '--revision', 'extras')
+        self.it('init', '--workflow', 'ic2-iq', '--session', 'Demo', '--revision', 'extras')
         self.assertEqual(json.loads(settings.read_text()), {'hooks': {'SessionStart': [mine]}})
         self.check()
         self.commit_all()
@@ -653,7 +685,7 @@ class ToolingTests(unittest.TestCase):
         self.commit_all()
         (self.project / '.mcp.json').write_text('{}\n')
         before = self.state()
-        err = self.it('init', '--session', 'Demo', code=1).err
+        err = self.it('init', '--workflow', 'ic2-iq', '--session', 'Demo', code=1).err
         self.assertIn('.mcp.json is untracked; stage or remove it first', err)
         self.assertIn('nothing was changed', err)
         self.assertEqual(self.state(), before)
@@ -661,14 +693,14 @@ class ToolingTests(unittest.TestCase):
         (self.project / '.gitignore').write_text('.isabelle-tooling/\n')
         self.commit_all()
         before = self.state()
-        err = self.it('init', '--session', 'Demo', code=1).err
+        err = self.it('init', '--workflow', 'ic2-iq', '--session', 'Demo', code=1).err
         self.assertIn('.isabelle-tooling/inventory.json is ignored by Git', err)
         self.assertEqual(self.state(), before)
         self.git('rm', '-q', '.gitignore')
         (self.project / 'AGENTS.md').write_text('rules, edited\n')
-        self.assertIn('AGENTS.md has unstaged changes', self.it('init', '--session', 'Demo', code=1).err)
+        self.assertIn('AGENTS.md has unstaged changes', self.it('init', '--workflow', 'ic2-iq', '--session', 'Demo', code=1).err)
         self.git('add', 'AGENTS.md')  # staged changes are accepted
-        self.it('init', '--session', 'Demo')
+        self.it('init', '--workflow', 'ic2-iq', '--session', 'Demo')
         self.assertTrue(self.read('AGENTS.md').startswith('rules, edited\n\n<!-- BEGIN isabelle-tooling -->\n'))
         self.check()
 
@@ -680,7 +712,7 @@ class ToolingTests(unittest.TestCase):
             link.parent.mkdir(exist_ok=True)
             os.symlink(outside, link)
             self.commit_all()
-            err = self.it('init', '--session', 'Demo', code=1).err
+            err = self.it('init', '--workflow', 'ic2-iq', '--session', 'Demo', code=1).err
             self.assertIn(f'{parent} is a symlink resolving outside the checkout', err)
             self.assertEqual(os.listdir(outside), [])
             self.assertFalse((self.project / 'isabelle-tooling.conf').exists())
@@ -689,7 +721,7 @@ class ToolingTests(unittest.TestCase):
     # --- revisions and adoption --------------------------------------------------------------
 
     def test_sync_keeps_the_pin_and_update_installs_whole_skill_directories(self):
-        self.it('init', '--session', 'Demo')
+        self.it('init', '--workflow', 'ic2-iq', '--session', 'Demo')
         self.commit_all()
         self.git_in(self.runtime, 'checkout', '-q', 'next')
         self.assertIn('Nothing changed', self.it('sync').out)
@@ -707,7 +739,7 @@ class ToolingTests(unittest.TestCase):
         self.check()
 
     def test_malformed_descriptors_and_missing_pins_refuse(self):
-        self.it('init', '--session', 'Demo')
+        self.it('init', '--workflow', 'ic2-iq', '--session', 'Demo')
         self.commit_all()
         descriptor = self.project / 'isabelle-tooling.conf'
         good = descriptor.read_text()
@@ -729,13 +761,13 @@ class ToolingTests(unittest.TestCase):
         self.git_in(self.runtime, 'commit', '-qm', 'no manifest')
         bare = self.git_in(self.runtime, 'rev-parse', 'HEAD').strip()
         self.git_in(self.runtime, 'checkout', '-q', 'main')
-        err = self.it('init', '--session', 'Demo', '--revision', bare, code=2).err
+        err = self.it('init', '--workflow', 'ic2-iq', '--session', 'Demo', '--revision', bare, code=2).err
         self.assertIn(f'{bare} has no extension/project/manifest.json; that revision cannot be installed', err)
         self.assertEqual(os.listdir(self.project), ['.git'])
-        err = self.it('init', '--session', 'Demo', '--revision', 'no-such-ref', code=2).err
+        err = self.it('init', '--workflow', 'ic2-iq', '--session', 'Demo', '--revision', 'no-such-ref', code=2).err
         self.assertIn('no-such-ref does not name a commit', err)
         self.assertEqual(os.listdir(self.project), ['.git'])
-        self.it('init', '--session', 'Demo')
+        self.it('init', '--workflow', 'ic2-iq', '--session', 'Demo')
         self.commit_all()
         before = snapshot(self.project)
         self.assertIn('that revision cannot be installed', self.it('update', bare, code=2).err)
@@ -747,7 +779,8 @@ class ToolingTests(unittest.TestCase):
         """A snapshot shaped like the offer-exchange checkout: a descriptor that predates project delivery."""
         descriptor = self.blob(self.rev1, 'templates/isabelle-tooling.conf').decode()
         for key, value in dict(SOURCE_REL='.', FORMAL_REL='formal', SESSION='Demo', MAX_HEAP='2G',
-                               ISABELLE_VERSION='Isabelle2025-2', TOOLING_REVISION='f' * 40).items():
+                               ISABELLE_VERSION='Isabelle2026', ISABELLE_WORKFLOW='ic2-iq',
+                               TOOLING_REVISION='f' * 40).items():
             descriptor = descriptor.replace(f'@{key}@', value)
         (self.project / 'isabelle-tooling.conf').write_text(descriptor)
         (self.project / 'formal/Demo').mkdir(parents=True)
@@ -771,7 +804,8 @@ class ToolingTests(unittest.TestCase):
                          self.blob(self.rev1, 'templates/isabelle-tooling.conf').decode()
                          .replace('@TOOLING_REVISION@', 'f' * 40).replace('@SOURCE_REL@', '.')
                          .replace('@FORMAL_REL@', 'formal').replace('@SESSION@', 'Demo')
-                         .replace('@MAX_HEAP@', '2G').replace('@ISABELLE_VERSION@', 'Isabelle2025-2'))
+                         .replace('@MAX_HEAP@', '2G').replace('@ISABELLE_VERSION@', 'Isabelle2026')
+                         .replace('@ISABELLE_WORKFLOW@', 'ic2-iq'))
         self.assertTrue(self.read('AGENTS.md').startswith('Read formal/AGENTS.md.\n\n<!-- BEGIN isabelle-tooling'))
         self.assertTrue((self.project / '.claude/skills/their-skill/SKILL.md').is_file())
         self.assertEqual(self.read('.claude/settings.local.json'), '{"enabledMcpjsonServers": ["iq"]}\n')
@@ -785,7 +819,7 @@ class ToolingTests(unittest.TestCase):
                       self.it('update', 'stable', code=1).err)
 
     def test_link_mode_and_copy_restore_a_clean_tree(self):
-        self.it('init', '--session', 'Demo')
+        self.it('init', '--workflow', 'ic2-iq', '--session', 'Demo')
         self.commit_all()
         dev = self.work / 'dev'
         self.git_in(self.runtime, 'worktree', 'add', '-q', '--detach', str(dev), 'HEAD')
@@ -818,7 +852,7 @@ class ToolingTests(unittest.TestCase):
         descriptor.write_text(''.join(lines))
 
     def test_theory_init_installs_setup_and_proving_only(self):
-        self.it('init', '--session', 'Notes', '--kind', 'theory')
+        self.it('init', '--workflow', 'ic2-iq', '--session', 'Notes', '--kind', 'theory')
         self.assertIn('\nmodel_kind=theory\n', self.read('isabelle-tooling.conf'))
         self.assertNotIn('export_name', self.read('isabelle-tooling.conf'))
         self.assertEqual(self.read('formal/Notes/Notes.thy'), 'theory Notes\n  imports Main\nbegin\n\nend\n')
@@ -852,7 +886,7 @@ class ToolingTests(unittest.TestCase):
         self.assertEqual(self.git('status', '--porcelain'), '')
 
     def test_a_project_without_a_kind_is_a_code_project(self):
-        self.it('init', '--session', 'Demo', '--kind', 'code')
+        self.it('init', '--workflow', 'ic2-iq', '--session', 'Demo', '--kind', 'code')
         self.assertNotIn('model_kind', self.read('isabelle-tooling.conf'))
         self.assertEqual(self.skill_dirs(), (tuple(sorted(SKILLS)), tuple(sorted(SKILLS))))
         listed = self.it('skills', 'list').out.splitlines()
@@ -864,12 +898,12 @@ class ToolingTests(unittest.TestCase):
         self.set_kind('code')
         self.assertIn('Nothing changed', self.it('sync').out)
         self.check()
-        self.assertIn('--kind', self.it('init', '--session', 'X', '--kind', 'other', code=2).err)
+        self.assertIn('--kind', self.it('init', '--workflow', 'ic2-iq', '--session', 'X', '--kind', 'other', code=2).err)
         self.set_kind('plain')
         self.assertIn('unknown model_kind: plain', self.it('sync', code=1).err)
 
     def test_a_descriptor_with_crlf_line_endings_is_refused(self):
-        self.it('init', '--session', 'Demo')
+        self.it('init', '--workflow', 'ic2-iq', '--session', 'Demo')
         self.commit_all()
         descriptor = self.project / 'isabelle-tooling.conf'
         descriptor.write_bytes(descriptor.read_bytes().replace(b'\n', b'\r\n'))
@@ -882,7 +916,7 @@ class ToolingTests(unittest.TestCase):
         self.assertEqual(snapshot(self.project), before)
 
     def test_theory_link_mode_and_shared_alias(self):
-        self.it('init', '--session', 'Notes', '--kind', 'theory')
+        self.it('init', '--workflow', 'ic2-iq', '--session', 'Notes', '--kind', 'theory')
         self.commit_all()
         dev = self.work / 'dev'
         self.git_in(self.runtime, 'worktree', 'add', '-q', '--detach', str(dev), 'HEAD')
@@ -901,14 +935,14 @@ class ToolingTests(unittest.TestCase):
         os.symlink('../.agents/skills', shared / '.claude/skills')
         self.git('init', '-q', cwd=shared)
         self.git('add', '-A', cwd=shared)
-        self.it('init', '--session', 'Notes', '--kind', 'theory', cwd=shared)
+        self.it('init', '--workflow', 'ic2-iq', '--session', 'Notes', '--kind', 'theory', cwd=shared)
         inventory = json.loads((shared / '.isabelle-tooling/inventory.json').read_text())
         self.assertEqual((inventory['claude_skills'], inventory['symlinks']), ('shared', {}))
         self.assertEqual(self.skill_dirs(shared), (THEORY_SKILLS, THEORY_SKILLS))
         self.it('sync', '--check', cwd=shared)
 
     def test_switching_a_project_between_kinds(self):
-        self.it('init', '--session', 'Demo')
+        self.it('init', '--workflow', 'ic2-iq', '--session', 'Demo')
         # Project-owned files beside the tooling's: never touched by a switch.
         local_skill = self.project / '.agents/skills/custom-workflow/SKILL.md'
         local_skill.parent.mkdir()
@@ -956,7 +990,7 @@ class ToolingTests(unittest.TestCase):
         self.check()
 
     def test_switching_kinds_through_update(self):
-        self.it('init', '--session', 'Demo')
+        self.it('init', '--workflow', 'ic2-iq', '--session', 'Demo')
         self.commit_all()
         # Code to theory and stable to next in one update, which writes the descriptor and so needs it staged.
         self.set_kind('theory')
@@ -983,7 +1017,7 @@ class ToolingTests(unittest.TestCase):
         self.check()
 
     def test_switching_kinds_in_link_mode(self):
-        self.it('init', '--session', 'Demo')
+        self.it('init', '--workflow', 'ic2-iq', '--session', 'Demo')
         self.commit_all()
         before = snapshot(self.project)
         dev = self.work / 'dev'
@@ -1004,7 +1038,7 @@ class ToolingTests(unittest.TestCase):
                          {rel: entry[:3] for rel, entry in before.items()})
 
     def test_an_edited_code_only_skill_blocks_the_switch_to_theory(self):
-        self.it('init', '--session', 'Demo')
+        self.it('init', '--workflow', 'ic2-iq', '--session', 'Demo')
         self.commit_all()
         (self.project / '.agents/skills/isabelle-modeling/SKILL.md').write_text('our own conventions\n')
         self.git('add', '-A')
@@ -1015,7 +1049,7 @@ class ToolingTests(unittest.TestCase):
 
     def test_revisions_before_kinds(self):
         # A theory project cannot move to a revision from before kinds, nor start at one.
-        self.it('init', '--session', 'Notes', '--kind', 'theory')
+        self.it('init', '--workflow', 'ic2-iq', '--session', 'Notes', '--kind', 'theory')
         self.commit_all()
         before = snapshot(self.project)
         err = self.it('update', 'before-kinds', code=1).err
@@ -1025,12 +1059,12 @@ class ToolingTests(unittest.TestCase):
         other = self.work / 'other'
         other.mkdir()
         self.git('init', '-q', cwd=other)
-        err = self.it('init', '--session', 'Notes', '--kind', 'theory', '--revision', 'before-kinds', cwd=other,
+        err = self.it('init', '--workflow', 'ic2-iq', '--session', 'Notes', '--kind', 'theory', '--revision', 'before-kinds', cwd=other,
                       code=2).err
         self.assertIn(f'{self.rev0} has no templates/theory/', err)
         self.assertEqual(os.listdir(other), ['.git'])
         # A code project moves there and back, and can start there.
-        self.it('init', '--session', 'Demo', '--revision', 'before-kinds', cwd=other)
+        self.it('init', '--workflow', 'ic2-iq', '--session', 'Demo', '--revision', 'before-kinds', cwd=other)
         self.assertEqual(self.skill_dirs(other), (tuple(sorted(SKILLS)), tuple(sorted(SKILLS))))
         self.git('add', '-A', cwd=other)
         self.it('update', 'stable', cwd=other)
@@ -1048,7 +1082,7 @@ class ToolingTests(unittest.TestCase):
 
     def test_replacing_an_uncommitted_code_scaffold(self):
         self.commit_all()
-        self.it('init', '--session', 'Notes')
+        self.it('init', '--workflow', 'ic2-iq', '--session', 'Notes')
         # Since init: the project's own instructions, and Claude Code's local settings.
         (self.project / 'AGENTS.md').write_text('Project rules.\n\n' + self.read('AGENTS.md'))
         (self.project / '.claude/settings.local.json').write_text('{"enabledMcpjsonServers": ["iq"]}\n')
@@ -1062,13 +1096,13 @@ class ToolingTests(unittest.TestCase):
         self.assertEqual(self.git('status', '--porcelain', '--untracked-files=all').splitlines(),
                          ['A  AGENTS.md', 'A  CLAUDE.md', '?? .claude/settings.local.json'])
         self.assertEqual(self.read('AGENTS.md'), 'Project rules.\n')
-        self.it('init', '--session', 'Notes', '--kind', 'theory')
+        self.it('init', '--workflow', 'ic2-iq', '--session', 'Notes', '--kind', 'theory')
         self.git('add', '-A', '--', '.', ':!.claude/settings.local.json')
         self.check()
         fresh = self.work / 'fresh'
         fresh.mkdir()
         self.git('init', '-q', cwd=fresh)
-        self.it('init', '--session', 'Notes', '--kind', 'theory', '--project-name', 'demo', cwd=fresh)
+        self.it('init', '--workflow', 'ic2-iq', '--session', 'Notes', '--kind', 'theory', '--project-name', 'demo', cwd=fresh)
         mine = {k: v[:2] for k, v in snapshot(self.project).items()}
         theirs = {k: v[:2] for k, v in snapshot(fresh).items()}
         self.assertEqual(mine.pop('.claude/settings.local.json')[0], 'file')
@@ -1126,10 +1160,10 @@ class ToolingTests(unittest.TestCase):
         (self.project / 'AGENTS.md').write_text('rules\n')
         (self.project / '.mcp.json').write_text('{"mcpServers": {}}\n')
         self.commit_all()
-        self.assertGreaterEqual(self.failure_loop(['init', '--session', 'Demo']), 20)
+        self.assertGreaterEqual(self.failure_loop(['init', '--workflow', 'ic2-iq', '--session', 'Demo']), 20)
 
     def test_failure_after_each_step_of_update_and_remove(self):
-        self.it('init', '--session', 'Demo')
+        self.it('init', '--workflow', 'ic2-iq', '--session', 'Demo')
         self.commit_all()
         # The runtime at the target, so that the finished update checks.
         self.git_in(self.runtime, 'checkout', '-q', 'next')
@@ -1166,7 +1200,7 @@ class ToolingTests(unittest.TestCase):
             other = self.work / 'other'
             other.mkdir()
             self.git('init', '-q', cwd=other)
-            self.it('init', '--session', 'Demo', cwd=other, env=dict(self.env, TMPDIR=str(shm)))
+            self.it('init', '--workflow', 'ic2-iq', '--session', 'Demo', cwd=other, env=dict(self.env, TMPDIR=str(shm)))
             self.it('sync', '--check', cwd=other)
 
     # --- doctor ------------------------------------------------------------------------------
@@ -1177,7 +1211,7 @@ class ToolingTests(unittest.TestCase):
         return result.stdout + result.stderr
 
     def test_doctor_host_configuration(self):
-        self.it('init', '--session', 'Demo')
+        self.it('init', '--workflow', 'ic2-iq', '--session', 'Demo')
         clean = self.doctor()
         self.assertIn('[OK]   Host configuration: no Isabelle plugin, marketplace', clean)
         self.assertIn('[OK]   Project files: the isabelle-tooling project files match', clean)
@@ -1215,28 +1249,23 @@ class ToolingTests(unittest.TestCase):
         self.assertIn('[FAIL] ISABELLE_TOOLING_ROOT is not set',
                       self.doctor(env={k: v for k, v in self.env.items() if k != 'ISABELLE_TOOLING_ROOT'}))
 
-    def test_doctor_wrong_release_hints_follow_the_lookup_order(self):
-        # Isabelle2025-2 projects take `isabelle` from PATH first; Isabelle2026 ones read their variable first.
-        self.it('init', '--session', 'Demo')
-        report = self.doctor(env=dict(self.env, MOCK_ISABELLE_VERSION='Isabelle2026'))
-        self.assertIn('Expected Isabelle2025-2, found Isabelle2026 at ', report)
-        self.assertIn('Put the bin/ of Isabelle2025-2 first on PATH; ISABELLE_TOOLING_ISABELLE is read only when '
-                      'no isabelle is on PATH.', report)
-        self.fresh_project('pide')
-        self.it('init', '--session', 'Demo', '--isabelle-version', 'Isabelle2026')
-        report = self.doctor()
-        self.assertIn('Expected Isabelle2026, found Isabelle2025-2 at ', report)
-        self.assertIn('Set ISABELLE_TOOLING_ISABELLE2026 to its installation directory or executable.', report)
+    def test_doctor_wrong_release_hints_for_both_workflows(self):
+        for name in ('pide-ai', 'ic2-iq'):
+            self.fresh_project(name)
+            self.it('init', '--session', 'Demo', '--workflow', name)
+            report = self.doctor(env=dict(self.env, MOCK_ISABELLE_VERSION='Isabelle2025-2'))
+            self.assertIn('Expected Isabelle2026, found Isabelle2025-2 at ', report)
+            self.assertIn('Set ISABELLE_TOOLING_ISABELLE2026 to its installation directory or executable.', report)
 
     def test_doctor_isabelle_home_too_long_for_ic2(self):
-        self.it('init', '--session', 'Demo')
+        self.it('init', '--workflow', 'ic2-iq', '--session', 'Demo')
         self.assertNotIn('too long for ic2', self.doctor())
         deep = self.base / ('d' * 60) / 'mock'
         out = self.doctor(env=dict(self.env, MOCK_ISABELLE_STATE_DIR=str(deep)))
         self.assertRegex(out, r'\[FAIL\] ISABELLE_HOME_USER \(.*\) is too long for ic2: server sockets there reach \d+ bytes')
 
     def test_doctor_is_read_only(self):
-        self.it('init', '--session', 'Demo')
+        self.it('init', '--workflow', 'ic2-iq', '--session', 'Demo')
         self.commit_all()
         # Stale stat information: a status that may refresh the index would rewrite it.
         os.utime(self.project / 'AGENTS.md', (1, 1))

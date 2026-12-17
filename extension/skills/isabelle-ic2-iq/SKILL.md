@@ -1,12 +1,12 @@
 ---
 name: isabelle-ic2-iq
-description: Setting up, editing and checking Isabelle theories in an Isabelle2025-2 project — the release's setup steps (Isabelle on PATH, the I/R environment, the ic2 component, the I/Q plugin and token, jEdit), the two workflows (Isabelle/IQ in the jEdit worktree, or a native ic2 server in a dedicated ic2 worktree), the check-locates / REPL-iterates loop, the command timeout, prover-death recovery, diagnostic commands in the I/R REPL, and delegating proof work to the ic2-prover worker. Use with isabelle-proving whenever a task edits or checks a .thy file in such a project.
+description: Setting up, editing and checking Isabelle theories in an Isabelle2026 project with isabelle_workflow=ic2-iq — the workflow's setup steps (Isabelle on PATH, the I/R environment, the ic2 component, the I/Q plugin and token, jEdit), the two workflows (Isabelle/IQ in the jEdit worktree, or a native ic2 server in a dedicated ic2 worktree), the check-locates / REPL-iterates loop, the command timeout, prover-death recovery, diagnostic commands in the I/R REPL, and delegating proof work to the ic2-prover worker. Use with isabelle-proving whenever a task edits or checks a .thy file in such a project.
 ---
 
 # Editing and checking theories with ic2 and Isabelle/IQ
 
-This skill says how to edit, check and query theories in an Isabelle2025-2
-project. How to develop the proofs themselves (closing goals, searching,
+This skill says how to edit, check and query theories in an Isabelle2026
+project with `isabelle_workflow=ic2-iq`. How to develop the proofs themselves (closing goals, searching,
 stating properties, pitfalls) is in `isabelle-proving`; there, "at the
 goal" means in an I/R REPL at the command, as below.
 
@@ -138,7 +138,7 @@ cd <worktree>
 
 ## Setup
 
-This release's steps, between `isabelle-setup`'s runtime clone (§1) and its
+This workflow's steps, between `isabelle-setup`'s runtime clone (§1) and its
 doctor (§4). The ic2 and I/Q code lives in the tooling clone's `AutoCorrode`
 submodule; if `$ISABELLE_TOOLING_ROOT/AutoCorrode/ic2/etc/build.props` is
 missing, the submodule is not populated: show
@@ -146,13 +146,10 @@ missing, the submodule is not populated: show
 
 ### Locate Isabelle
 
-Order, fixed: `isabelle` on `PATH`, else the executable or installation named
-by `ISABELLE_TOOLING_ISABELLE`. Its `isabelle version` must print
-Isabelle2025-2. If none is found, **stop**: name the release and its
-download page, <https://isabelle.in.tum.de>, and tell the user to unpack it
-where they like and put its `bin/` on `PATH` or set
-`ISABELLE_TOOLING_ISABELLE`. Do not download or install Isabelle; do not
-continue to later steps.
+Use `ISABELLE_TOOLING_ISABELLE2026` to name the installation or executable.
+Otherwise the tooling tries `isabelle` on PATH, then `ISABELLE_TOOLING_ISABELLE`.
+Use the same 2026 executable for direct commands. If it is missing, ask
+the user to install it from <https://isabelle.in.tum.de>.
 
 ### Build products inside the clone
 

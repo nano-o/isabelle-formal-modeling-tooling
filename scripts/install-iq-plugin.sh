@@ -5,7 +5,7 @@ set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/common.sh"
 
 AUTOCORRODE_DIR="${AUTOCORRODE_BASE:-$TOOLING_ROOT/AutoCorrode}"
-ISABELLE_INPUT="${ISABELLE:-${ISABELLE_HOME:-}}"
+ISABELLE_INPUT="${ISABELLE_TOOLING_ISABELLE2026:-${ISABELLE:-}}"
 DRY_RUN=false
 
 usage() {
@@ -71,20 +71,12 @@ resolve_isabelle() {
   canonical_file "$candidate"
 }
 
-ISABELLE_CMD=""
-isabelle_candidates=("$ISABELLE_INPUT")
-if command -v isabelle >/dev/null 2>&1; then
-  isabelle_candidates+=("$(command -v isabelle)")
+if [[ -n "$ISABELLE_INPUT" ]]; then
+  ISABELLE_CMD="$(resolve_isabelle "$ISABELLE_INPUT")" || die "Invalid Isabelle path: $ISABELLE_INPUT"
+  check_isabelle2026
+else
+  require_isabelle2026
 fi
-isabelle_candidates+=("${ISABELLE_TOOLING_ISABELLE:-}")
-for candidate in "${isabelle_candidates[@]}"; do
-  if ISABELLE_CMD="$(resolve_isabelle "$candidate" 2>/dev/null)"; then
-    break
-  fi
-  ISABELLE_CMD=""
-done
-[[ -n "$ISABELLE_CMD" ]] ||
-  die "Isabelle not found; put Isabelle2025-2 on PATH or use --isabelle PATH"
 
 AUTOCORRODE_DIR="$(canonical_dir "$AUTOCORRODE_DIR")" ||
   die "AutoCorrode directory does not exist: $AUTOCORRODE_DIR"
@@ -100,9 +92,7 @@ git -C "$AUTOCORRODE_DIR" diff --quiet --ignore-submodules -- ||
 git -C "$AUTOCORRODE_DIR" diff --cached --quiet --ignore-submodules -- ||
   die "AutoCorrode checkout has staged changes; refusing to stamp an unpinned build"
 
-ISABELLE_VERSION="$($ISABELLE_CMD version)"
-[[ "$ISABELLE_VERSION" == "Isabelle2025-2" ]] ||
-  die "I/Q is pinned to Isabelle2025-2, found: $ISABELLE_VERSION"
+ISABELLE_VERSION=Isabelle2026
 ISABELLE_HOME="$($ISABELLE_CMD getenv -b ISABELLE_HOME)"
 ISABELLE_HOME_USER="$($ISABELLE_CMD getenv -b ISABELLE_HOME_USER)"
 PLUGIN_DIR="$ISABELLE_HOME_USER/jedit/jars"

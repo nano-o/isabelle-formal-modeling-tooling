@@ -110,7 +110,7 @@ if [[ "$DRY_RUN" == true ]]; then
   exit 0
 fi
 
-require_isabelle
+require_isabelle2026
 export_ic2_environment
 command[0]="$ISABELLE_CMD"
 

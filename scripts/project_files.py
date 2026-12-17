@@ -140,12 +140,17 @@ def parse_key_values(text, rel):
 
 
 def set_key(text, key, value):
-    """Change only KEY's line, keeping every other byte; append the line when absent."""
+    """Set KEY or remove its line for None, keeping all unrelated lines."""
     lines = text.split('\n')
     for i, line in enumerate(lines):
         if not line.lstrip(' \t').startswith('#') and line.split('=', 1)[0] == key and '=' in line:
-            lines[i] = f'{key}={value}'
+            if value is None:
+                del lines[i]
+            else:
+                lines[i] = f'{key}={value}'
             return '\n'.join(lines)
+    if value is None:
+        return text
     if text and not text.endswith('\n'):
         text += '\n'
     return text + f'{key}={value}\n'
@@ -215,6 +220,13 @@ def desired_state(spec, revision, values, mode='copy', link_source=None, shared=
         raise Broken(f'{manifest_path} at {revision} is not valid JSON: {exc}') from None
     if not isinstance(manifest, dict) or manifest.get('format') != FORMAT or manifest.get('component') != spec.name:
         raise Broken(f'{manifest_path} at {revision} is not a format-{FORMAT} {spec.name} manifest')
+    requirements = manifest.get('requires', {})
+    if not isinstance(requirements, dict) or not all(isinstance(v, str) for v in requirements.values()):
+        raise Broken(f'{manifest_path}: requires must map descriptor keys to strings')
+    for key, expected in requirements.items():
+        if values.get(key) != expected:
+            raise Refused(f'{revision} requires {key}={expected}. '
+                          f'Use {spec.command} update REV --{key.replace("_", "-")} {expected}.')
     kind = project_kind(spec, revision, values, manifest)
     substitutions = spec.substitutions(values)
     desired = Desired(revision, mode, link_source, shared)

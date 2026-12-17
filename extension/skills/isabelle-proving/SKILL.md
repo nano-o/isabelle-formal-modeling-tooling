@@ -1,14 +1,14 @@
 ---
 name: isabelle-proving
-description: Developing Isabelle proofs and specifications with this tooling, in either Isabelle release — proof discipline, closing goals with try0 and sledgehammer, searching with find_theorems and find_consts, testing a property with quickcheck and nitpick before proving it, abstract definitions and structured statements, sorry scaffolding, and the Isar pitfalls that cost agents hours. Use whenever a task touches a .thy file, a proof, a sorry, or an Isabelle error, together with the project's workflow skill (isabelle-ic2-iq or isabelle-pide-ai).
+description: Developing Isabelle proofs and specifications with this tooling, in either workflow — proof discipline, closing goals with try0 and sledgehammer, searching with find_theorems and find_consts, testing a property with quickcheck and nitpick before proving it, abstract definitions and structured statements, sorry scaffolding, and the Isar pitfalls that cost agents hours. Use whenever a task touches a .thy file, a proof, a sorry, or an Isabelle error, together with the project's workflow skill (isabelle-ic2-iq or isabelle-pide-ai).
 ---
 
 # Proving with Isabelle
 
 These rules hold in every workflow. How to edit and check a theory, and how
 to run a command against a goal and read what it prints, is in the
-project's workflow skill: `isabelle-ic2-iq` (ic2 or Isabelle/IQ, in an
-Isabelle2025-2 project) or `isabelle-pide-ai` (Isabelle2026). "At the goal"
+project's workflow skill: `isabelle-ic2-iq` (ic2 or Isabelle/IQ)
+or `isabelle-pide-ai` (the default). "At the goal"
 below means in that way: in an I/R REPL at the command, or through the PIDE
 AI tools.
 

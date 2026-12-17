@@ -18,7 +18,7 @@ run_and_capture 0 dry "$SCRIPT" --project-root "$PROJECT" --dry-run -o quick_and
 assert_output_contains dry "isabelle build -b -o quick_and_dirty -D $PROJECT/formal/Test"
 assert_output_contains dry "ISABELLE_EXPORT_CHECK_SESSION=Test ISABELLE_EXPORT_CHECK_EXPORT_NAME=Test.Model:code/model.ML ISABELLE_EXPORT_CHECK_AUDIT=export_audit ISABELLE_EXPORT_CHECK_ALLOWLIST=HOL.foo\\ Test.bar"
 assert_output_contains dry "ML_process -l Test -d $PROJECT/formal/Test -e "
-assert_output_contains dry "Thy_Info.get_theory"
+assert_output_contains dry "Build.get_theory"
 assert_output_contains dry "Test.Model"
 assert_output_contains dry "$CHECK_ML"
 

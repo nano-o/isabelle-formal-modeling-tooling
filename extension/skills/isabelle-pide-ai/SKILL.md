@@ -1,6 +1,6 @@
 ---
 name: isabelle-pide-ai
-description: Isabelle2026's setup steps and the project's PIDE AI MCP server — setup-pide-ai.sh, editing and live state, the sledgehammer and build_document tools, diagnostic commands through edit_get_state, symbols on disk, the memory cap, and checking before reporting. Use with isabelle-proving for theory or ML work in a project with isabelle_version=Isabelle2026, and with isabelle-setup when setting it up.
+description: Isabelle2026's setup steps and the project's PIDE AI MCP server — setup-pide-ai.sh, editing and live state, the sledgehammer and build_document tools, diagnostic commands through edit_get_state, symbols on disk, the memory cap, and checking before reporting. Use with isabelle-proving for theory or ML work in a project using pide-ai (the Isabelle2026 default), and with isabelle-setup when setting it up.
 ---
 
 # Isabelle2026 and PIDE AI
@@ -13,7 +13,7 @@ pin changes and doctor are in `isabelle-setup`.
 
 ## Setup
 
-This release's steps, between `isabelle-setup`'s runtime clone (§1) and its
+This workflow's steps, between `isabelle-setup`'s runtime clone (§1) and its
 doctor (§4):
 
 - The user installs the official Isabelle2026 distribution; the tooling

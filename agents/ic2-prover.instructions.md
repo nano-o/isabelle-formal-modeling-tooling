@@ -88,7 +88,8 @@ report back.
 
 1. Fully check every changed theory and report the exact commands and results.
 2. From the assigned worktree on the host, run `isabelle build -D <formal root>`
-   as the final session (and document) validation.
+   as the final session (and document) validation. Use the Isabelle2026
+   executable named by doctor, even if PATH selects an earlier release.
 3. Stop only your own server (`ic2.sh stop`), including when you return blocked
    after having started it. Never stop another worktree's server.
 4. Never include an I/R or other authentication token from command output in

@@ -79,7 +79,7 @@ DESCRIPTOR_REQUIRED_KEYS=(
 )
 DESCRIPTOR_OPTIONAL_KEYS=(
   tooling_revision ic2_max_heap export_name model_dispatch audit_collection
-  model_kind pide_ai_max_memory
+  model_kind pide_ai_max_memory isabelle_workflow
 )
 DESCRIPTOR_KINDS=(code theory)
 # Keys whose values are paths relative to a root; they may not be absolute and
@@ -186,10 +186,31 @@ parse_descriptor() {
     descriptor_kind_known "${PROJECT_CONF[model_kind]}" ||
       die "$file: unknown model_kind: ${PROJECT_CONF[model_kind]} (expected ${DESCRIPTOR_KINDS[*]})"
   fi
+  case "${PROJECT_CONF[isabelle_version]}" in
+    Isabelle2026) ;;
+    Isabelle2025-2)
+      [[ -z "${PROJECT_CONF[isabelle_workflow]+set}" ]] ||
+        die "$file: isabelle_workflow requires Isabelle2026" ;;
+    *) die "$file: unsupported isabelle_version: ${PROJECT_CONF[isabelle_version]}" ;;
+  esac
+  case "${PROJECT_CONF[isabelle_workflow]-pide-ai}" in
+    pide-ai|ic2-iq) ;;
+    *) die "$file: unknown isabelle_workflow: ${PROJECT_CONF[isabelle_workflow]}" ;;
+  esac
   for key in "${DESCRIPTOR_PATH_KEYS[@]}"; do
     [[ -n "${PROJECT_CONF[$key]+set}" ]] || continue
     check_descriptor_path "$file" "$key" "${PROJECT_CONF[$key]}"
   done
+}
+
+# Historical descriptors can be parsed for migration, but only 2026 can run.
+require_current_descriptor() {
+  [[ "${PROJECT_CONF[isabelle_version]}" == Isabelle2026 ]] ||
+    die "This tooling requires Isabelle2026. Keep the old runtime or migrate with isabelle-tooling update REV --isabelle-version Isabelle2026 --workflow ic2-iq."
+}
+
+uses_pide_ai() {
+  [[ "${PROJECT_CONF[isabelle_workflow]-pide-ai}" == pide-ai ]]
 }
 
 # find_checkout_root START: print the nearest ancestor of START (inclusive)
@@ -231,6 +252,7 @@ project (see formal/tooling/README.md)."
   PROJECT_CHECKOUT_ROOT="$root"
   PROJECT_DESCRIPTOR="$root/$DESCRIPTOR_FILE_NAME"
   parse_descriptor "$PROJECT_DESCRIPTOR"
+  require_current_descriptor
   # shellcheck disable=SC2034
   PROJECT_SOURCE_ROOT="$(canonical_dir "$root/${PROJECT_CONF[source_rel]}")" ||
     die "$PROJECT_DESCRIPTOR: source_rel does not name a directory: ${PROJECT_CONF[source_rel]}"
@@ -288,59 +310,31 @@ IR_VENV_DIR="$TOOLING_ROOT/.venv"
 # shellcheck disable=SC2034
 IR_LOCK_FILE="$TOOLING_ROOT/requirements-ir.lock"
 
-# find_isabelle: print the Isabelle executable, preferring `isabelle` on PATH,
-# else the one named by ISABELLE_TOOLING_ISABELLE (an executable or an
-# installation directory). Fails if neither exists.
-find_isabelle() {
-  local candidate
-  if candidate="$(command -v isabelle 2>/dev/null)"; then
-    printf '%s\n' "$candidate"
-    return 0
-  fi
-  candidate="${ISABELLE_TOOLING_ISABELLE:-}"
-  [[ -n "$candidate" ]] || return 1
-  if [[ -d "$candidate" && -x "$candidate/bin/isabelle" ]]; then
-    candidate="$candidate/bin/isabelle"
-  fi
-  [[ -x "$candidate" ]] || return 1
-  printf '%s\n' "$candidate"
-}
-
-# shellcheck disable=SC2034
-ISABELLE_CMD=""
-require_isabelle() {
-  # shellcheck disable=SC2034
-  ISABELLE_CMD="$(find_isabelle)" ||
-    die "Isabelle not found: put its bin/ on PATH or set ISABELLE_TOOLING_ISABELLE"
-}
-
-# Keep the existing PATH-first lookup for legacy projects. A host with both
-# releases can name 2026 independently, without changing its normal PATH.
+# Both workflows use the same distribution. An explicit 2026 path takes
+# precedence over an older release on PATH.
 find_isabelle2026() {
   local candidate="${ISABELLE_TOOLING_ISABELLE2026:-}"
   if [[ -z "$candidate" ]]; then
-    candidate="$(find_isabelle)" || return 1
+    candidate="$(command -v isabelle)" || candidate="${ISABELLE_TOOLING_ISABELLE:-}"
   fi
+  [[ -n "$candidate" ]] || return 1
   [[ ! -d "$candidate" ]] || candidate="$candidate/bin/isabelle"
   [[ -x "$candidate" ]] || return 1
   readlink -f -- "$candidate"
 }
 
+ISABELLE_CMD=""
 require_isabelle2026() {
   ISABELLE_CMD="$(find_isabelle2026)" ||
     die "Isabelle2026 not found. Set ISABELLE_TOOLING_ISABELLE2026 to its installation directory or executable."
+  check_isabelle2026
+}
+
+check_isabelle2026() {
   local version
   version="$("$ISABELLE_CMD" version)" || die "Cannot run Isabelle at $ISABELLE_CMD"
   [[ "$version" == Isabelle2026 ]] ||
     die "Expected Isabelle2026, found $version at $ISABELLE_CMD. Set ISABELLE_TOOLING_ISABELLE2026."
-}
-
-require_project_isabelle() {
-  if [[ "${PROJECT_CONF[isabelle_version]}" == Isabelle2026 ]]; then
-    require_isabelle2026
-  else
-    require_isabelle
-  fi
 }
 
 # heap_to_megabytes VALUE: parse a human-readable heap bound (12G, 512M,

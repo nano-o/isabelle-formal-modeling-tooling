@@ -319,3 +319,55 @@ Passed
 Not rerun
 : Interactive Codex and Claude Code sessions, document generation and the
   Isabelle2025-2 integration fixtures.
+
+## 2026-12-17: AutoCorrode and PIDE AI on Isabelle2026
+
+Candidates
+: isabelle-formal-modeling-tooling `70d8142`, this commit's parent.
+  New projects use PIDE AI by default. The `ic2-iq` workflow uses the
+  same Isabelle release. Migrating a 2025-2 descriptor is explicit.
+: AutoCorrode `2d939e5` on the fork's `tooling-2026` branch, based on
+  awslabs `02cdb0f`. The two local patches rebased unchanged. A third
+  withdraws the I/R endpoint before reporting prover death and reads it
+  once when preparing REPL connection details. PIDE AI stays at `0771b11`.
+
+Environment
+: Isabelle2026 (`096842708b28`), Git 2.43.0, Python 3.12.3, Codex CLI
+  0.178.0 and Claude Code 2.1.352 on Linux. The fixtures used an isolated
+  clone and user home, with both components registered together. Each
+  build and proof check ran in a memory-limited systemd scope.
+
+Passed
+: `make validate` (48 Python tests, shell tests and static checks) and
+  `make check-isabelle` (export checks, model runners and templates).
+: Fresh setup built ic2 and the I/Q plugin. All 50 ic2 tests passed.
+  Before the third patch, `prover_death_mid_check` saw a stale endpoint.
+  The I/Q suite passed, including 15 Python tests. I/P ran 26 tests
+  with one skip. All 62 I/R tests passed, including the stress cases.
+  In a separate theory-loading test, editing an import invalidated its
+  dependent, a failed reload cleared both and a correction restored both.
+: Fresh theory projects for both workflows passed `sync --check`, doctor
+  and batch builds. Over stdio, PIDE AI found `by simp` with Sledgehammer,
+  applied edits, recovered after a short wait timed out and returned
+  session statistics. In a marked worktree ic2 checked the theory and
+  reported zero sorry positions.
+: In a separate worktree jEdit ran under Xvfb and blocked an ic2 start.
+  Two successive I/Q bridge connections authenticated, listed 38 tools
+  without exposing the authentication tool and found the open theory.
+: Both host CLIs discovered the expected MCP server at each project root
+  and under `formal/`. Claude Code listed it as pending approval. The live
+  tool calls above used direct clients. No interactive agent sessions or
+  delegated proofs ran.
+: Copies of the managed files and formal sources from isabelle-offer-exchange
+  (`e362c7c`), opti-rbc-proof (`94a768f`) and simplex-blog (`af62cd7`)
+  passed update, sync checks and doctor. Rollback restored each original
+  tree byte for byte. A plain update refused both 2025-2 pins before
+  migration. OptiRBC built unchanged on 2026.
+
+Project migration
+: Isabelle2026 reserves `options`. The unmodified OfferExchange session
+  failed at uses of that name in outer syntax. Quoting or renaming those
+  identifiers in three theories in the copy let the full session and PDF
+  build pass. A 7 GiB trial hit the memory limit. The successful run used
+  a 13 GiB scope and two prover threads. The installer leaves the theories
+  to the project.

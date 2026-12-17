@@ -279,3 +279,43 @@ Observations
   hand. The Claude Code sessions' scopes ended with their servers.
 : The six Claude Code sessions cost $2.16. The two Codex smoke proofs'
   coordinators read 0.86M input tokens, 92% of them cached, and wrote 2.0k.
+
+## 2026-12-17: PIDE AI timeouts and session statistics
+
+Candidates
+: isabelle-formal-modeling-tooling `b6925ba`, this commit's parent.
+  The PIDE AI skill explains how to check an edit after a timeout and
+  how to inspect the prover's task and worker counts.
+: PIDE AI `0771b11` from the Isabelle2026 branch, up from `6618654`.
+  AutoCorrode stays at `9c06706`.
+
+Environment
+: Isabelle2026 (`096842708b28`), Git 2.43.0 and Python 3.12.3 on Linux.
+  The fixtures used a separate tooling worktree and Isabelle user homes.
+  A Python client spoke MCP over stdio through the project launcher.
+
+Passed
+: `make validate`, including 47 Python tests, and `make check-isabelle`
+  with Isabelle2026. The first run reached the 4 GiB scope limit during
+  the template tests. The full Isabelle suite passed in a 6 GiB scope
+  with a 2 GiB JVM heap and two prover threads.
+: Fresh setup compiled the core and Tool_Extensions. In a second user
+  home, setup replaced both registrations of the earlier pin. The two
+  resulting component lists matched.
+: A fresh theory project passed `sync --check` and doctor. Updating a
+  second fixture from `7a09e9f` changed only the PIDE AI skill, the
+  inventory and the descriptor. Both host skill paths matched the
+  bytes from `skills show`.
+: The server listed 16 tools. Sledgehammer with the default timeout
+  proposed `by simp`. An edit applied the proof and added a second lemma
+  with a quantifier, saved as `\<forall>` on disk. With a 1 ms limit on
+  waiting for a stable document, a further edit timed out. A read with a
+  longer wait showed the change exactly once. The theory reached `ok`
+  and the session built. Session statistics included `ml_tasks_running`,
+  `ml_workers_active` and JVM measurements.
+: One outer 6 GiB systemd scope covered the client, server and prover
+  together, with the launcher's own scope disabled for the test.
+
+Not rerun
+: Interactive Codex and Claude Code sessions, document generation and the
+  Isabelle2025-2 integration fixtures.
